@@ -24,6 +24,7 @@ jobs:
       build: |
         if [ "$GITHUB_REF_TYPE" = tag ]; then
           v="${GITHUB_REF_NAME#v}"     # the empty dock (only the sine; the synths added from the page) and the packs
+          ./build.sh --board smk37 --model elite --modules b3 --release "$v-b3"   # (bjbuller's test build: B3 ORGAN built in)
           for m in pro elite mke; do
             ./build.sh --board smk37 --model "$m" --modules none --release "$v-empty"
             ./build.sh --board smk37 --model "$m" --modules fm6,artihive,keys --release "$v-digital"
