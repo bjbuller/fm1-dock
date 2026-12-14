@@ -49,4 +49,4 @@ static int init(const hb_host_t *h)
 
 static void release(void) { pk_lo = pk_hi = mk_lo = mk_hi = 0; }   /* (the host has stopped its render: no key held) */
 
-HB_DESC = {HB_ABI, "B3 ORGAN", init, release, note, cc, render, ui, draw, 0, 0, HB_F_SCREEN | HB_F_PANEL, midi};
+HB_DESC = {HB_ABI, "B3 ORGAN", init, release, note, cc, render, ui, draw, 0, 0, HB_F_SCREEN | HB_F_PANEL | HB_F_EXPR, midi};   /* HB_F_EXPR: the SMK-37 pedal jack as the swell (CC 11) */
