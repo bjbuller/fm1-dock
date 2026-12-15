@@ -41,4 +41,6 @@ jobs:
         fi
         for m in pro elite mke; do ./build.sh --board smk37 --model "$m" "$@"; done
         ./build.sh "$@"
-      packages: build/fm1-dock*.fwsc
+      packages: |
+        build/fm1-dock*.fwsc
+        build/modules/b3.dock
