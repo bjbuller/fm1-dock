@@ -1,0 +1,298 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* FOMADRUMS's sound (FOMAJAM's engine.c, its synths and MIDI tracks taken out; a step's chance and its locks added):
+ * the step sequencer, the mix (sends and ducking), the delay and the output. The drum machines are in drums.c and
+ * voices.c, and the other effects in fx.c. Everything runs in
+ * 32-frame blocks (as Felucca's engines do), and steps start on a block boundary. This code runs in audio():
+ * integers only, no screen, no flash.
+ *
+ * The steps follow the platform's MIDI clock (fm1.h clock_*): a step every 6 ticks, its own tempo or one coming in,
+ * with start and stop. MIDI tracks' notes and whatever loop() queues with midi_out() go out from here, in order. */
+#include "groove.h"
+
+song_t song;
+volatile uint8_t playing;
+volatile uint8_t cur_pattern;
+volatile int8_t play_step = -1;
+volatile uint16_t hits[TRACKS];
+volatile uint8_t cpu_load, cpu_peak;
+int16_t scope[SCOPE_LEN];
+volatile uint32_t scope_at;
+
+#define DLINE 32768 /* the delay line: 0.74 s (FOMAJAM's 1 s: RAM) */
+static volatile uint32_t dlen = 11025; /* the delay, in frames, from engine_tempo() */
+
+static int clamp(int v, int lo, int hi) {
+  return v < lo ? lo : v > hi ? hi
+                              : v;
+}
+
+
+/* ---- requests from loop(): loop() queues them, audio() carries them out */
+enum { EV_ON,
+       EV_OFF,
+       EV_MIDI };
+#define QLEN 64
+static struct {
+  uint8_t kind, a, b, c;
+} queue[QLEN];
+static volatile uint8_t q_head, q_tail; /* loop() writes the head, audio() the tail */
+
+static void push(int kind, int a, int b, int c) {
+  uint8_t h = q_head, next = (h + 1) & (QLEN - 1);
+  if (next == q_tail) {
+    return; /* full: drop it */
+  }
+  queue[h].kind = (uint8_t)kind;
+  queue[h].a = (uint8_t)a;
+  queue[h].b = (uint8_t)b;
+  queue[h].c = (uint8_t)c;
+  q_head = next;
+}
+
+void live_on(int t, int v, int vel) { push(EV_ON, t, v, vel); }
+void midi_out(int status, int d1, int d2) { push(EV_MIDI, status, d1, d2); }
+
+/* ---- the clock: a 16th's frames at the tempo (the song's, or the clock's coming in) */
+static uint32_t step_base(void) {
+  uint32_t bpm100 = clock_bpm();
+  return bpm100 >= 2000 ? 66150000u / bpm100 : 661500u / (song.bpm < 40 ? 40 : song.bpm); /* 44100 * 60 / 4 */
+}
+
+void engine_tempo(void) {
+  uint32_t d = song.dtime * step_base();
+  dlen = d >= DLINE ? DLINE - 1 : d;
+}
+
+/* ---- ratchets: a step's repeats, spread evenly across the step (with the step's locks) */
+static struct {
+  uint8_t left, val, vel, ltune, ldecay;
+  int32_t every, next;
+} rat[TRACKS];
+
+/* PROB: the sequencer's own dice (the audio interrupt's: random32() is the main loop's) */
+static uint32_t dice = 0x9E3779B9u;
+static uint32_t roll(void) {
+  dice ^= dice << 13;
+  dice ^= dice >> 17;
+  dice ^= dice << 5;
+  return dice;
+}
+
+static void rat_tick(uint32_t n) {
+  for (int t = 0; t < TRACKS; t++) {
+    if (!rat[t].left) {
+      continue;
+    }
+    rat[t].next -= (int32_t)n;
+    while (rat[t].left && rat[t].next <= 0) {
+      drums_hit(t, rat[t].val, rat[t].vel, rat[t].ltune, rat[t].ldecay);
+      rat[t].left--;
+      rat[t].next += rat[t].every;
+    }
+  }
+}
+
+static uint8_t tick6;    /* the clock's tick in the step: a step on every 6th */
+static int32_t swing_in; /* a swung step waiting: the frames until it plays (-1: none) */
+
+static void next_step(void) {
+  int len = song.length < 1 ? 1 : song.length > STEPS ? STEPS
+                                                      : song.length;
+  int s = play_step + 1 >= len ? 0 : play_step + 1;
+  if (!s) {
+    cur_pattern = song.pattern;
+  }
+  play_step = (int8_t)s;
+  const pattern_t *p = &song.pat[cur_pattern];
+  uint32_t base = step_base(), even = 2 * base * (200 + song.swing) / 400; /* swing 0..100: 50% .. 75% of the pair */
+  uint32_t step_len = (s & 1) ? 2 * base - even : even;
+  for (int t = 0; t < TRACKS; t++) {
+    uint8_t f = p->flag[t][s];
+    rat[t].left = 0;
+    if (!(f & STEP_ON) || (song.mute >> t & 1)) {
+      continue;
+    }
+    int pr = p->prob[t][s] < PROBS ? p->prob[t][s] : 0;
+    if (pr && roll() % 100u >= PROB_PCT[pr]) { /* PROB: not this time (a ratchet's whole roll with it) */
+      continue;
+    }
+    int r = RATCHET[(f & STEP_RAT) >> RAT_SHIFT], vel = f & STEP_ACC ? 127 : 100;
+    int lt = p->ltune[t][s], ld = p->ldecay[t][s];
+    if (r > 1) { /* a ratchet: r hits across the step, the first now */
+      int32_t every = (int32_t)step_len / r;
+      rat[t].left = (uint8_t)(r - 1);
+      rat[t].val = p->val[t][s];
+      rat[t].vel = (uint8_t)vel;
+      rat[t].ltune = (uint8_t)lt;
+      rat[t].ldecay = (uint8_t)ld;
+      rat[t].every = rat[t].next = every;
+    }
+    drums_hit(t, p->val[t][s], vel, lt, ld);
+  }
+}
+
+/* a tick while playing: every 6th starts a step, an odd one late by the swing */
+static void tick(void) {
+  if (!tick6) {
+    int len = song.length < 1 ? 1 : song.length > STEPS ? STEPS
+                                                        : song.length;
+    int s = play_step + 1 >= len ? 0 : play_step + 1;
+    swing_in = (s & 1) ? (int32_t)(step_base() * song.swing / 200) : 0; /* (the pair's share past half) */
+  }
+  tick6 = (uint8_t)((tick6 + 1) % 6);
+}
+
+/* start (from the top, or continue where it stopped) and stop */
+static void transport(int on, int resume) {
+  static int8_t stop_step;
+  static uint8_t stop_tick;
+  if (!on) {
+    stop_step = play_step, stop_tick = tick6;
+    play_step = -1;
+    swing_in = -1;
+    for (int t = 0; t < TRACKS; t++) {
+      rat[t].left = 0;
+    }
+    return;
+  }
+  play_step = resume ? stop_step : -1;
+  tick6 = resume ? stop_tick : 0;
+  swing_in = -1;
+  if (!resume) {
+    cur_pattern = song.pattern;
+  }
+}
+
+/* ---- the mix: each track at its level, into the dry mix and the sends. Track 1 ducks the others */
+static int16_t dline[DLINE] POOL;
+static uint32_t dpos;
+static int32_t mix[256], snd[256], rsnd[256], csnd[256];
+static int32_t duck_env; /* how loud track 1 is, Q15 */
+
+static void render(uint32_t at, uint32_t n) {
+  int32_t x[32], duck[32];
+  int32_t rel = 12896 / (16 + song.pump * 12 / 5); /* Q20 a frame: back in ~ 30 .. 600 ms */
+  for (int t = 0; t < TRACKS; t++) {
+    const track_t *d = &song.track[t];
+    for (uint32_t i = 0; i < n; i++) {
+      x[i] = 0;
+    }
+    drums_render(t, x, n);
+    if (!t) {
+      for (uint32_t i = 0; i < n; i++) {
+        int32_t a = x[i] < 0 ? -x[i] : x[i];
+        a = a > 16384 ? 32767 : a * 2;
+        duck_env += a > duck_env ? (a - duck_env) >> 4 : -(int32_t)(((int64_t)duck_env * rel) >> 20) - 1;
+        duck_env = duck_env < 0 ? 0 : duck_env;
+        duck[i] = duck_env;
+      }
+    } else if (d->duck) {
+      for (uint32_t i = 0; i < n; i++) {
+        x[i] = (int32_t)(((int64_t)x[i] * (32768 - duck[i] * d->duck / 127)) >> 15);
+      }
+    }
+    int32_t ds = d->send * 258 >> 4, rs = d->rsend * 258 >> 4, cs = d->csend * 258 >> 4;
+    for (uint32_t i = 0; i < n; i++) {
+      mix[at + i] += x[i];
+      snd[at + i] += x[i] * ds >> 11;
+      rsnd[at + i] += x[i] * rs >> 11;
+      csnd[at + i] += x[i] * cs >> 11;
+    }
+  }
+}
+
+void audio(int32_t *out, uint32_t frames) {
+  static uint8_t was;
+  static uint16_t was_mute;
+  static uint32_t avg, peak; /* Q8 % */
+  uint32_t t0 = micros();
+  if (frames > 256) {
+    frames = 256;
+  }
+  for (uint32_t i = 0; i < frames; i++) {
+    mix[i] = snd[i] = rsnd[i] = csnd[i] = 0;
+  }
+  while (q_tail != q_head) {
+    uint8_t q = q_tail;
+    int t = queue[q].a, kind = queue[q].kind;
+    if (kind == EV_MIDI) {
+      midi_send(queue[q].a, queue[q].b, queue[q].c);
+    } else if (kind == EV_ON) {
+      drums_hit(t, queue[q].b, queue[q].c, NO_LOCK, NO_LOCK);
+    }
+    q_tail = (q + 1) & (QLEN - 1);
+  }
+  if (song.mute & ~was_mute) { /* tracks just muted: their rolls stop */
+    for (int t = 0; t < TRACKS; t++) {
+      if ((song.mute & ~was_mute) >> t & 1) {
+        rat[t].left = 0;
+      }
+    }
+  }
+  was_mute = song.mute;
+  if (playing != was) { /* (set directly: the tests) */
+    was = playing;
+    transport(playing, 0);
+  }
+  const clock_event_t *ev;
+  int nev = clock_events(&ev), e = 0;
+  for (uint32_t i = 0; i < frames; i += 32) {
+    uint32_t n = frames - i < 32 ? frames - i : 32;
+    for (; e < nev && ev[e].at < i + n; e++) { /* the clock's ticks, start, continue, stop in this block */
+      int what = ev[e].what;
+      if (what == CLOCK_TICK) {
+        if (playing) {
+          tick();
+        }
+      } else if (what == CLOCK_STOP) {
+        if (playing) {
+          playing = was = 0;
+          transport(0, 0);
+        }
+      } else if (what == CLOCK_START || !playing) { /* (continue only from stopped) */
+        playing = was = 1;
+        transport(1, what == CLOCK_CONTINUE);
+      }
+    }
+    if (playing) {
+      if (swing_in >= 0 && swing_in < (int32_t)n) {
+        swing_in = -1;
+        next_step();
+      } else if (swing_in >= 0) {
+        swing_in -= (int32_t)n;
+      }
+      rat_tick(n);
+    } else {
+      cur_pattern = song.pattern;
+    }
+    render(i, n);
+  }
+  int32_t fb = song.dfdbk * 230;
+  uint32_t dl = dlen;
+  for (uint32_t i = 0; i < frames; i++) { /* the delay */
+    uint32_t r = dpos >= dl ? dpos - dl : dpos + DLINE - dl;
+    int32_t wet = dline[r];
+    dline[dpos] = (int16_t)clamp(snd[i] + (wet * fb >> 15), -32767, 32767);
+    if (++dpos == DLINE) {
+      dpos = 0;
+    }
+    mix[i] += wet * 3 >> 2;
+  }
+  fx_reverb(rsnd, mix, frames);
+  fx_chorus(csnd, mix, frames);
+  fx_master(mix, frames); /* the filter and the distortion */
+  for (uint32_t i = 0; i < frames; i++) {
+    int32_t v = clamp(mix[i], -49151, 49151);
+    int32_t y = v - (int32_t)((((((int64_t)v * v) >> 15) * v >> 15) * 4855) >> 15); /* soft clip */
+    out[2 * i] += y;
+    out[2 * i + 1] += y;
+    scope[(scope_at + i) & (SCOPE_LEN - 1)] = (int16_t)clamp(y, -32767, 32767);
+  }
+  scope_at += frames;
+  /* how long that took, of the time the block lasts (22.676 us a frame): smoothed, and the peak held a while */
+  uint32_t load = (micros() - t0) * 100u * 256u / (frames * 22676u / 1000u + 1u);
+  avg += ((int32_t)load - (int32_t)avg) >> 4;
+  peak = load > peak ? load : peak - (peak >> 9);
+  cpu_load = (uint8_t)(avg >> 8 > 255 ? 255 : avg >> 8);
+  cpu_peak = (uint8_t)(peak >> 8 > 255 ? 255 : peak >> 8);
+}
