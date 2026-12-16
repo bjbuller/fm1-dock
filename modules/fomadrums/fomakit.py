@@ -8,9 +8,12 @@
 KIT.txt, a kit a block: `kit NAME` (up to 8 of A-Z 0-9; the MACHINE knob shows it), then one sample a line, in the
 order the VOICE knob steps through them (up to 27 a kit, 2 kits):
 
-  NAME  SECONDS  FILE[+FILE...]  [RATE]  [GAIN dB]
+  NAME[@VOICE]  SECONDS  FILE[+FILE...]  [RATE]  [GAIN dB]
 
   NAME     up to 6 of A-Z 0-9, as the screen shows it
+  @VOICE   the drum voice it plays (BD SD SD2 RS CP LT MT HT CH OH CY RD ...: VOICES). When every sample of a kit has
+           one it is a drum kit: a track switched to it from 808 or 909 keeps its steps (BD plays the KICK), and a
+           voice it lacks is played by its neighbour (MT by LT ...). Else it is one sample a voice, in this order
   SECONDS  how long it may ring: the rest is cut, the last third faded out
   FILE     a .wav (PCM 16/24/32-bit or float, any rate, mono or stereo: mixed to mono), relative to KIT.txt;
            FILE+FILE mixes them (a snare's top and bottom mics)
@@ -28,6 +31,8 @@ from pathlib import Path
 import numpy as np
 
 MAX_KITS, MAX_SAMPLES = 2, 27
+VOICES = ["BD", "BD2", "SD", "SD2", "RS", "CP", "LT", "MT", "HT", "CH", "OH", "CY", "RD", "CB", "CB2", "TB", "LC", "MC",
+          "HC", "TI", "MA", "CL"]                  # drums.h's V_BD ..
 PEAK = 0.7 * 32767
 STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
         107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
@@ -160,10 +165,19 @@ def parse(path):
         gain = float(w[4]) if len(w) > 4 else 0.0
         if not 4000 <= rate <= 48000:
             raise SystemExit(f"fomakit: {path}:{ln}: rate {rate}? 4000..48000")
-        kits[-1]["samples"].append({"name": clean(w[0], 6), "seconds": float(w[1]),
+        name, _, voice = w[0].partition("@")
+        if voice and voice.upper() not in VOICES:
+            raise SystemExit(f"fomakit: {path}:{ln}: voice {voice}? {' '.join(VOICES)}")
+        kits[-1]["samples"].append({"name": clean(name, 6), "voice": VOICES.index(voice.upper()) if voice else None,
+                                    "seconds": float(w[1]),
                                     "files": [here / f for f in w[2].split("+")], "rate": rate, "gain": gain})
     if not 1 <= len(kits) <= MAX_KITS or any(not 1 <= len(k["samples"]) <= MAX_SAMPLES for k in kits):
         raise SystemExit(f"fomakit: 1..{MAX_KITS} kits of 1..{MAX_SAMPLES} samples")
+    for k in kits:
+        v = [s["voice"] for s in k["samples"]]
+        k["drum"] = None not in v
+        if k["drum"] and len(set(v)) != len(v):
+            raise SystemExit(f"fomakit: {k['name']}: two samples on one voice")
     return kits
 
 
@@ -178,7 +192,8 @@ def build(kits):
                 mix = x if mix is None else mix[:len(x)] + x[:len(mix)]
             x, sec, g = prepare(mix, s["seconds"], s["gain"])
             data, idx0, n = encode(finish(x, s["rate"], sec, g))
-            entries.append({"name": s["name"], "rate": s["rate"], "data": data, "idx0": idx0, "len": n})
+            entries.append({"name": s["name"], "rate": s["rate"], "data": data, "idx0": idx0, "len": n,
+                            "voice": s["voice"] if k["drum"] else 0})
             print(f"  {k['name']:8} {s['name']:6} {n / s['rate']:5.2f} s at {s['rate']} Hz: {len(data):6} bytes")
     at = 8 + 12 * len(kits) + 20 * len(entries)
     b = bytearray(at + sum(len(e["data"]) for e in entries))
@@ -187,12 +202,12 @@ def build(kits):
     for i, k in enumerate(kits):
         o = 8 + 12 * i
         b[o:o + len(k["name"])] = k["name"].encode()
-        b[o + 8], b[o + 9], b[o + 10] = first, len(k["samples"]), 0  # one a key (not a drum kit)
+        b[o + 8], b[o + 9], b[o + 10] = first, len(k["samples"]), int(k["drum"])
         first += len(k["samples"])
     for i, e in enumerate(entries):
         o = 8 + 12 * len(kits) + 20 * i
         b[o:o + len(e["name"])] = e["name"].encode()
-        struct.pack_into("<IIHBB", b, o + 8, at, e["len"], e["rate"], e["idx0"], 0)
+        struct.pack_into("<IIHBB", b, o + 8, at, e["len"], e["rate"], e["idx0"], e["voice"])
         b[at:at + len(e["data"])] = e["data"]
         at += len(e["data"])
     return bytes(b)
