@@ -134,7 +134,7 @@ int machine_kit(int m) {
 
 int machine_empty(int m) { return IS_USER(m) && !ukit_of(m); }
 
-int machine_count(void) { return M_USER + USER_KITS; }
+int machine_count(void) { return M_USER + ukits; } /* without the pack its kits aren't there at all */
 
 const char *machine_name(int m) {
   if (IS_USER(m)) {

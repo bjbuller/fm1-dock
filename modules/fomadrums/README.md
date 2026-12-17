@@ -16,7 +16,7 @@ Plaits drum ports and E-FM voices, per-step probability, TUNE and DECAY locks, a
 
 The kit is the data pack FOMAKIT (`fomakit.bin`): `kit/fetch.sh` fetches its recordings and `fomakit.py kit/kit.txt
 fomakit.bin` makes it; any CC0 or own .wav files can replace them (2 kits of up to 27). Without the pack the module
-plays and the ACOUST machine is skipped. `tests/fomadrums_check.py` runs the module on a computer.
+plays and ACOUST is hidden: the MACHINE knob goes from EFM back to 808, and a saved track that was on ACOUST plays the 909 instead (its steps kept). `tests/fomadrums_check.py` runs the module on a computer.
 
 ## Sources and licences
 

@@ -30,9 +30,10 @@ def build():
                    check=True)
 
 
-def run(name, board, script, kit=None):
+def run(name, board, script, kit=None, banks=None):
+    env = dict(__import__("os").environ, **({"FD_BANKS": str(banks)} if banks else {}))
     args = [str(EXE), str(OUT / f"fomadrums-{name}"), board] + ([str(kit)] if kit else [])
-    r = subprocess.run(args, input=script, capture_output=True, text=True, timeout=120)
+    r = subprocess.run(args, input=script, capture_output=True, text=True, timeout=120, env=env)
     if r.returncode:
         raise SystemExit(f"{name}: exit {r.returncode}\n{r.stderr}")
     pads = {}
@@ -78,6 +79,16 @@ def main():
         loud, soft = peak(x, 0.3, 0.9), peak(x, 0.9, 1.5)
         check("acoustic kit", loud > 8000 and loud > 2 * soft > 0,
               f"MACHINE to the pack's kit: its KICK, with velocity ({loud} / {soft})")
+        banks = OUT / "fomadrums-banks.bin"
+        banks.unlink(missing_ok=True)
+        run("save", "smk", "T 100\nB 11\nb 11\nT 200\nE 5 5\nT 300\nB 9\nb 9\nT 400\n", KIT, banks)
+        hit = "T 100\nB 6\nb 6\nT 200\nP 8 127\nT 700\n"
+        _, x = run("nokit", "smk", hit, None, banks)
+        _, y = run("nokit909", "smk", hit + "", None, None)
+        check("kit removed", x == y, "a song saved with track 1 on ACOUST, loaded without the pack: track 1 plays the 909 BD")
+        _, x = run("top", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 20\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
+        _, y = run("efm", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 4\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
+        check("kit hidden", x == y, "without the pack MACHINE stops at EFM (ACOUST isn't there)")
     else:
         check("acoustic kit", False, f"{KIT} missing (modules/fomadrums/kit/fetch.sh, fomakit.py)")
     print(f"{len(failures)} failed" if failures else "all ok")

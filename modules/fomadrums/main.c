@@ -1604,6 +1604,11 @@ static void default_song(void) {
 }
 
 static void sanitize(void) {
+  for (int t = 0; t < TRACKS; t++) { /* a track on a pack's kit that isn't installed: the 909, which it stood in for */
+    if (song.track[t].machine >= machine_count()) {
+      song.track[t].machine = (uint8_t)machine_find("909", 0);
+    }
+  }
   for (int id = 0; id < PARAMS; id++) { /* each saved value back into its range */
     for (int t = 0; t < TRACKS; t++) {
       int was = track;

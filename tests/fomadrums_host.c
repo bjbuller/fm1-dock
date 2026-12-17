@@ -13,7 +13,9 @@
  *   P pad vel       an SMK-37 pad struck (0..7 the top row, 8..15 the bottom one): its note on channel 10
  *   M st d1 d2      a MIDI message in
  *   SHOT name       the screen now, OUT-name.ppm; the pads' lights printed
- *   LEDS            the pads' lights printed */
+ *   LEDS            the pads' lights printed
+ * With FD_BANKS=FILE in the environment the flash banks (the saved song) are read from FILE first and written back
+ * at the end, so a second run starts with what the first saved. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -173,6 +175,14 @@ int main(int argc, char **argv)
         pack = b;                                  /* the pack's data (what tools/fomakit.py writes before hbmod.py --pack) */
         pack_n = (uint32_t)n;
     }
+    const char *banks = getenv("FD_BANKS");
+    if (banks) {
+        FILE *f = fopen(banks, "rb");
+        if (f) {
+            if (fread(bank_n, sizeof bank_n, 1, f) != 1 || fread(bank, sizeof bank, 1, f) != 1) memset(bank_n, 0, sizeof bank_n);
+            fclose(f);
+        }
+    }
     snprintf(p, sizeof p, "%s.wav", argv[1]);
     wav = fopen(p, "wb");
     wav_header();
@@ -200,6 +210,12 @@ int main(int argc, char **argv)
     }
     wav_header();
     fclose(wav);
+    if (banks) {
+        FILE *f = fopen(banks, "wb");
+        fwrite(bank_n, sizeof bank_n, 1, f);
+        fwrite(bank, sizeof bank, 1, f);
+        fclose(f);
+    }
     printf("frames %u, peak %d, midi out %u\n", wav_frames, peak, midi_out_n);
     return 0;
 }
