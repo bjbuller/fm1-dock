@@ -21,3 +21,5 @@ for f in build/bark/*.dock; do
     sz=$(wc -c < "$f"); need=$(( (sz + 4095) / 4096 * 4 ))
     echo "$f: $sz B, a $need KiB slot ($(( ROOM - sz )) B under 244 KiB)"
 done
+# the slim .dock in the log as well (base64 between markers), for a session that cannot fetch the artifact
+echo "BARK-SLIM-B64-BEGIN"; base64 -w 0 build/bark/bark-ep-slim.dock; echo; echo "BARK-SLIM-B64-END"
