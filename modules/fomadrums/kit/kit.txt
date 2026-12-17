@@ -1,4 +1,4 @@
-# FOMADRUMS's acoustic kit (modules/fomadrums/fomakit.py): fetch.sh brings the recordings. One kit, 12 one-shots,
+# FOMADRUMS's acoustic kit (modules/fomadrums/fomakit.py): fetch.sh brings the recordings. One kit, 11 one-shots,
 # their velocity the hit's; a drum kit: each on the voice of an 808's or 909's it
 # stands for (BD plays the KICK, CP the light brush), so a track switched to ACOUST keeps its steps. NAME@VOICE SECONDS FILE [RATE] [GAIN dB]
 kit ACOUST
@@ -11,6 +11,5 @@ CHAT@CH   0.18 mid_hh_closed_vl3_rr1.wav            22050
 OHAT@OH   0.90 mid_hh_open_vl3_rr1.wav              22050
 RIDE@RD   1.10 mid_ride_ride_vl2_rr1.wav            22050
 CRASH1@CY 1.30 mid_crash_crash_vl3_rr1.wav          22050
-CRASH2@MA 1.30 mid_flatride_crash_vl3.wav           22050
 BRUSH1@CP 0.35 snare_hit_vl5_rr1_top.wav+snare_hit_vl5_rr1_btm.wav    22050 -7
 BRUSH2@SD2 0.50 snare_hit_vl12_rr1_top.wav+snare_hit_vl12_rr1_btm.wav  22050

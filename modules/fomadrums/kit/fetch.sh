@@ -11,7 +11,7 @@ git clone -q --filter=blob:none --no-checkout https://github.com/sfzinstruments/
 git clone -q --filter=blob:none --no-checkout https://github.com/sfzinstruments/karoryfer.swirly-drums "$tmp/sw"
 for f in kick/mid_kick_snon_vl3_rr1 snare/mid_snare_center_vl28 snare/mid_snare_crossstick_vl12 htom/mid_htom_center_vl12 \
          ltom/mid_ltom_center_vl12 hh/mid_hh_open_vl3_rr1 hh/mid_hh_closed_vl3_rr1 ride/mid_ride_ride_vl2_rr1 \
-         crash/mid_crash_crash_vl3_rr1 flatride/mid_flatride_crash_vl3; do
+         crash/mid_crash_crash_vl3_rr1; do
     git -C "$tmp/vd" show "HEAD:Samples/mid/$f.flac" > "$tmp/x.flac"
     ffmpeg -v error -y -i "$tmp/x.flac" -ac 1 -c:a pcm_s24le "$here/$(basename $f).wav"
 done

@@ -16,7 +16,6 @@ https://github.com/sfzinstruments/virtuosity_drums ("mid" microphones):
   OHAT    Samples/mid/hh/mid_hh_open_vl3_rr1.flac
   RIDE    Samples/mid/ride/mid_ride_ride_vl2_rr1.flac
   CRASH1  Samples/mid/crash/mid_crash_crash_vl3_rr1.flac
-  CRASH2  Samples/mid/flatride/mid_flatride_crash_vl3.flac
 
 Swirly Drums, by Karoryfer Samples, brushes. https://github.com/sfzinstruments/karoryfer.swirly-drums
   BRUSH1  Samples/snare_main/snare_hit_vl5_rr1_top.wav + _btm.wav (mixed)

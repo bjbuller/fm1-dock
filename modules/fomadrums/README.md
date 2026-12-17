@@ -4,8 +4,8 @@ A drum machine module for fm1-dock (FM-1 and SMK-37): FOMAJAM's sequencer and dr
 E-FM voices, per-step probability, TUNE and DECAY locks, and a small acoustic kit.
 
 * **Tracks:** 8, each one machine and voice: modelled 808, 909, SDS, CR-78 (FOMAJAM), EFM (Hortator's measured FM
-  voices), and ACOUST, the kit pack's 12 one-shots: KICK SNARE XSTICK HITOM LOTOM
-  CHAT OHAT RIDE CRASH1 (bright) CRASH2 (dark) BRUSH1 (light) BRUSH2 (smack). Velocity plays through.
+  voices), and ACOUST, the kit pack's 11 one-shots: KICK SNARE XSTICK HITOM LOTOM
+  CHAT OHAT RIDE CRASH1 BRUSH1 (light) BRUSH2 (smack). Velocity plays through.
 * **Patterns:** 16 of 16 steps, accents, ratchets (2/3/4), per-step probability (100..13 %) and TUNE / DECAY locks
   (PATTERN, its LOCK page: SEL flips). Patterns 1-6 hold presets: HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA.
 * **Effects:** FOMAJAM's delay (32k samples), reverb, chorus, sidechain pump, filter and drive.
@@ -36,7 +36,7 @@ ABOUT, shows these names on the instrument too.
   DSP building blocks (`hortator/dsp.c`) are here.
 * **Versilian Studios** and **Karoryfer Samples**, for [Virtuosity Drums](https://versilian-studios.com/virtuosity-drums/)
   (performed by Austin McMahon) and **Karoryfer Samples** for
-  [Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums), which gave the acoustic kit its ten
+  [Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums), which gave the acoustic kit its nine
   stick hits and two brush hits. They are CC0, so no credit is required, and they get it anyway:
   `kit/ATTRIBUTION.txt` lists every file.
 * **Dimitar Zhekov**, for the Terminus font the screen is drawn in (OFL-1.1).
