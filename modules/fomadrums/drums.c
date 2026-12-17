@@ -6,7 +6,7 @@
  * machine, and each step plays one of its voices.
  *
  *   modeled   808, 909, SDS, CR78: voices built from a few voice types (tools/drums.py, from trommelsynthesizer)
- *   MI, EFM   Plaits' drum models and the measured E-FM ones, from Hortator (voices.c): a voice each slot
+ *   EFM       the measured E-FM voices, from Hortator (voices.c): a voice each slot
  *   kits      the data pack FOMAKIT's (tools/fomakit.py): up to USER_KITS named machines made from .wav files, as
  *             FOMAJAM's store kits are. A drum kit has the 22 voices (bd.wav, sd.wav, ...: the others as the
  *             neighbours stand in for them); else one voice a key. An empty slot is skipped by the MACHINE knob.
@@ -35,7 +35,7 @@ typedef struct {
 #define FULL (1 << 30) /* an envelope at its top, Q30 */
 #define HZ_INC 97392u  /* phase step of 1 Hz: 2^32 / 44100 */
 #define POLY 2
-#define M_HX M_MODELLED              /* voices.c's kits: MI, EFM */
+#define M_HX M_MODELLED              /* voices.c's kit: EFM */
 #define IS_HX(m) ((m) >= M_HX && (m) < M_HX + HX_KITS)
 #define M_ROM (M_HX + HX_KITS)        /* the pack's kits from here: recordings */
 #define M_USER M_ROM
@@ -467,7 +467,7 @@ static void drum_hit(int t, int v, int vel, int ltune, int ldecay) {
   if (r < 0) {
     return;
   }
-  if (IS_HX(m)) { /* Plaits, E-FM: voices.c (a closed hat closes the open one there too) */
+  if (IS_HX(m)) { /* E-FM: voices.c (a closed hat closes the open one there too) */
     if (r == V_CH) {
       hx_choke(t);
     }
@@ -682,7 +682,7 @@ void drum_envelope(int t, int v, uint8_t *h, int n) {
   if (r < 0 || n <= 0) {
     return;
   }
-  if (IS_HX(m)) { /* a Plaits or E-FM voice: its DECAY, drawn as a fall (the models' own curves are theirs) */
+  if (IS_HX(m)) { /* an E-FM voice: its DECAY, drawn as a fall (the models' own curves are theirs) */
     int len = 6 + d->decay * (n - 6) / 127;
     for (int i = 0; i < n; i++) {
       int a = i < len ? 255 - i * 255 / len : 0;

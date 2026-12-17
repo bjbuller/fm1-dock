@@ -1,13 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FOMADRUMS's MI and EFM kits: Hortator's drum models (DeadActive/hortator, a Felucca fork, GPL-3.0), played as
+/* FOMADRUMS's EFM kit: Hortator's drum models (DeadActive/hortator, a Felucca fork, GPL-3.0), played as
  * FOMADRUMS plays its modeled kits: a voice slot each (BD SD CH ...), TUNE DECAY TONE EXTRA on the track's knobs.
  *
- *   MI    Plaits' drums, Hortator's integer ports (MIT, Emilie Gillet / Mutable Instruments): BOOM (the analog bass
- *         drum), PUNCH (the synthetic one), SNAP and CRACK (the snares), METAL and HISS (the hi-hats)
  *   EFM   Hortator's measured FM voices: BDEFM, TMEFM, SDEFM, CPEFM, RSEFM, CBEFM, HHEFM, CYEFM
  *
- * Hortator's model files are in hortator/ as they are there (dm_dsp.c without its rendered hit, dm_metal.c without its
- * bank for it); this file gives them what Hortator's core.h and drum_core.c do: a track (its eight edit values p[] and
+ * Hortator's model files are in hortator/ as they are there (dm_dsp.c without its rendered hit and its Plaits toolkit); this file gives them what Hortator's core.h and drum_core.c do: a track (its eight edit values p[] and
  * the note nt), a voice, and the tables. A model's TUNE is in semitones around its own; the knobs move each of its
  * first four values around its own default (64: as the model has it). Two voices a track; runs in audio(). */
 #include <stdint.h>
@@ -161,6 +158,22 @@ static uint32_t pow2_q16(int32_t d16)
     return oct >= 16u ? r << (oct - 16u) : r >> (16u - oct);
 }
 
+/* ---- Q24 (1.0 = 1 << 24): what the E-FM voices need of Hortator's toolkit, written for FOMADRUMS (that toolkit
+ * came with the Plaits ports, which are out). tan(pi f) by its Taylor series to x^13: below pi / 4, where the
+ * voices use it, it is off by under 1e-4 */
+#define QONE (1 << 24)
+#define Q24(x) ((int32_t)((x) * 16777216.0 + ((x) < 0 ? -0.5 : 0.5)))
+static inline int32_t qm(int32_t a, int32_t b) { return (int32_t)(((int64_t)a * b + (1 << 23)) >> 24); }
+static inline int32_t qtan_acc(int32_t f)
+{
+    static const int32_t C[6] = {Q24(1.0 / 3), Q24(2.0 / 15), Q24(17.0 / 315), Q24(62.0 / 2835),
+                                 Q24(1382.0 / 155925), Q24(21844.0 / 6081075)};
+    int32_t x = qm(f, Q24(3.14159265358979)), x2 = qm(x, x), p = C[5];
+    for (int i = 4; i >= 0; i--)
+        p = C[i] + qm(p, x2);
+    return qm(x, QONE + qm(p, x2));
+}
+#define LIFE_A ((uint32_t)FS * 11u / 2u)            /* a voice fades out from 5.5 s (Hortator's 6 s life) */
 #include "hortator/dsp.c"
 #include "hortator/dm_dsp.c"
 /* (Hortator's dm_trxn.c and dm_trxm.c have these two, which the E-FM models use) */
@@ -192,40 +205,20 @@ static int32_t trxm_tan(int32_t f)                      /* tan(pi f), Q24, f = f
         t = qtan_acc(h);
     return f <= QONE / 4 ? t : trxm_inv(t);
 }
-#include "hortator/dm_kick.c"
-#include "hortator/dm_snare.c"
-#include "hortator/dm_metal.c"
 #include "hortator/dm_bdefm.c"
 #include "hortator/dm_efmn.c"
 #include "hortator/dm_efmm.c"
 
 /* ---- the kits: each slot a model, and where its TUNE and DECAY start from (semitones, DECAY's 0..127 moved) */
-enum { X_BOOM, X_PUNCH, X_SNAP, X_CRACK, X_METAL, X_HISS, X_BDEFM, X_TMEFM, X_SDEFM, X_CPEFM, X_RSEFM, X_CBEFM,
+enum { X_BDEFM, X_TMEFM, X_SDEFM, X_CPEFM, X_RSEFM, X_CBEFM,
        X_HHEFM, X_CYEFM, X_MODELS };
-static const dmodel_t MODEL[X_MODELS] = {DM_KBOOM_DEF, DM_KPUNC_DEF, DM_SSNAP_DEF, DM_SCRAK_DEF, DM_HMETL_DEF,
-                                         DM_HNOIS_DEF, DM_BDEFM_DEF, DM_XTEFM_DEF, DM_SDEFM_DEF, DM_CPEFM_DEF,
+static const dmodel_t MODEL[X_MODELS] = {DM_BDEFM_DEF, DM_XTEFM_DEF, DM_SDEFM_DEF, DM_CPEFM_DEF,
                                          DM_RSEFM_DEF, DM_CBEFM_DEF, DM_HHEFM_DEF, DM_CYEFM_DEF};
 typedef struct {
     uint8_t model;                                 /* X_* + 1, 0: the kit has no such voice (its neighbour plays) */
     int8_t tune, decay, tone;                      /* added to the model's own */
 } slot_t;
-static const slot_t KIT[2][V_COUNT] = {
-    { /* MI: Plaits' drums */
-        [V_BD] = {X_BOOM + 1, 0, 0, 0},
-        [V_BD2] = {X_PUNCH + 1, 0, 0, 0},
-        [V_SD] = {X_SNAP + 1, 0, 0, 0},
-        [V_SD2] = {X_CRACK + 1, 0, 0, 0},
-        [V_RS] = {X_CRACK + 1, 7, -40, 20},
-        [V_CP] = {X_SNAP + 1, 5, -20, 30},
-        [V_LT] = {X_BOOM + 1, 10, 10, 20},
-        [V_MT] = {X_BOOM + 1, 14, 6, 20},
-        [V_HT] = {X_BOOM + 1, 18, 2, 20},
-        [V_CH] = {X_METAL + 1, 0, -15, 0},
-        [V_OH] = {X_METAL + 1, 0, 40, 0},
-        [V_CY] = {X_HISS + 1, -5, 70, 0},
-        [V_RD] = {X_METAL + 1, 7, 70, -20},
-        [V_MA] = {X_HISS + 1, 12, -25, 20},
-    },
+static const slot_t KIT[1][V_COUNT] = {
     { /* EFM: the measured FM voices */
         [V_BD] = {X_BDEFM + 1, 0, 0, 0},
         [V_SD] = {X_SDEFM + 1, 0, 0, 0},
@@ -241,12 +234,9 @@ static const slot_t KIT[2][V_COUNT] = {
         [V_CB] = {X_CBEFM + 1, 0, 0, 0},
     },
 };
-static const char *const KIT_NAME[2] = {"MI", "EFM"};
-static const char *const KIT_LABEL[2] = {"MI", "EFM"};
-
-const char *hx_kit_name(int k) { return KIT_NAME[k & 1]; }
-const char *hx_kit_label(int k) { return KIT_LABEL[k & 1]; }
-int hx_has(int k, int v) { return k >= 0 && k < 2 && v >= 0 && v < V_COUNT && KIT[k][v].model != 0; }
+const char *hx_kit_name(int k) { (void)k; return "EFM"; }
+const char *hx_kit_label(int k) { (void)k; return "EFM"; }
+int hx_has(int k, int v) { return k == 0 && v >= 0 && v < V_COUNT && KIT[k][v].model != 0; }
 
 /* ---- the voices: two a track, each with the track (its values) it was struck with */
 #define HXV 2

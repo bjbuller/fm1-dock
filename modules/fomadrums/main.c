@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* FOMADRUMS: a drum machine (FOMAJAM's groovebox, konsumer/fomajam, cut to its drums for fm1-dock). It has 8 tracks;
- * each plays its own drum machine (808, 909, SDS, CR78, MI, EFM, the pack's kits) with a voice per step. There are
+ * each plays its own drum machine (808, 909, SDS, CR78, EFM, the pack's kits) with a voice per step. There are
  * 16 patterns of 16 steps; a step has an accent, a ratchet, a chance (PROB) and its own TUNE and DECAY (locks).
  *
  * This file is the user interface. Every page has the same three parts: a header (page, track, pattern,
@@ -974,11 +974,11 @@ static void draw_cpu(void) { /* how much of the time the sound takes (on the FM-
 
 /* GLOBAL's ABOUT: who made what this is built from (README.md, "Credits", has all of it) */
 static void draw_about(void) {
-  static const char *const WHO[8][2] = {
+  static const char *const WHO[7][2] = {
       {"FOMADRUMS", "WITH THANKS TO"}, {"FOMAJAM", "DAVID KONSUMER"}, {"HORTATOR", "DEADACTIVE"},
-      {"FELUCCA", "LEO KUROSHITA"}, {"PLAITS", "EMILIE GILLET"}, {"KIT", "VERSILIAN+KARORYFER"},
+      {"FELUCCA", "LEO KUROSHITA"}, {"KIT", "VERSILIAN+KARORYFER"},
       {"FONT", "TERMINUS, D.ZHEKOV"}, {"DOCK", "JOAKIM ERIKSSON"}};
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 7; i++) {
     text(6, 28 + i * 16, WHO[i][0], i ? th->dim : th->accent, FONT_SMALL);
     text(86, 28 + i * 16, WHO[i][1], i ? th->text : th->dim, FONT_SMALL);
   }
@@ -1577,7 +1577,7 @@ static void fx_defaults(void) {
 
 /* the kit: kick, snare, closed and open hat, clap, tom, rim, cymbal (a modeled machine where a kit isn't there) */
 static const char *const KIT_MACHINE[TRACKS][2] = {{"909", "909"}, {"909", "909"}, {"808", "808"}, {"808", "808"},
-                                                   {"MI", "808"}, {"MI", "909"}, {"EFM", "808"}, {"909", "909"}};
+                                                   {"909", "909"}, {"EFM", "909"}, {"EFM", "808"}, {"909", "909"}};
 static const uint8_t KIT_VOICE[TRACKS] = {V_BD, V_SD, V_CH, V_OH, V_CP, V_LT, V_RS, V_CY};
 static const char *const PRESET[6][TRACKS] = {
     /* HOUSE */ {"X...X...X...X...", "....x.......x...", "..x...x...x...x.", "..........?...x.", "....X.......X...", "................", "...x..x....x..?.", "X..............."},
@@ -1667,7 +1667,15 @@ void setup(void) {
     black_of[k] = IS_BLACK[k % 12] ? (int8_t)b++ : -1;
   }
   drums_store(); /* (before the song: its kits' steps) */
-  if (settings_load(&song, sizeof song) || song.version != SONG_VERSION) {
+  int loaded = !settings_load(&song, sizeof song);
+  if (loaded && song.version == 1) { /* before MI was taken out: its tracks to the 909, EFM and the kits one down */
+    for (int t = 0; t < TRACKS; t++) {
+      uint8_t *m = &song.track[t].machine;
+      *m = *m == M_MODELLED ? (uint8_t)machine_find("909", 0) : *m > M_MODELLED ? (uint8_t)(*m - 1) : *m;
+    }
+    song.version = SONG_VERSION;
+  }
+  if (!loaded || song.version != SONG_VERSION) {
     default_song();
   }
   sanitize();

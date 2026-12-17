@@ -10,7 +10,7 @@
 #define TRACKS 8 /* each plays one drum machine: the SMK-37's pads play and pick them, a row of eight */
 #define STEPS 16
 #define PATTERNS 16 /* the song is two of the dock's flash banks (platform.c) */
-#define SONG_VERSION 1
+#define SONG_VERSION 2 /* 2: the MI machine gone (a version 1 song is moved over: sanitize) */
 
 /* a step: what plays (the drum machine's voice) and how */
 #define STEP_ON 1
@@ -99,7 +99,7 @@ void drums_hit(int t, int v, int vel, int ltune, int ldecay);
 void drums_render(int t, int32_t *out, uint32_t n); /* track t's drums, at its level */
 
 /* ---- the Plaits and E-FM voices (voices.c, from Hortator's models) */
-#define HX_KITS 2
+#define HX_KITS 1
 const char *hx_kit_name(int k);
 const char *hx_kit_label(int k);
 int hx_has(int k, int v);          /* 1: kit k plays voice v (V_BD ..) */

@@ -1,10 +1,10 @@
 # FOMADRUMS
 
 A drum machine module for fm1-dock (FM-1 and SMK-37): FOMAJAM's sequencer and drum machines, with Hortator's
-Plaits drum ports and E-FM voices, per-step probability, TUNE and DECAY locks, and a small acoustic kit.
+E-FM voices, per-step probability, TUNE and DECAY locks, and a small acoustic kit.
 
-* **Tracks:** 8, each one machine and voice: modelled 808, 909, SDS, CR-78 (FOMAJAM), MI (Plaits' BOOM PUNCH SNAP
-  CRACK METAL HISS), EFM (the E-FM voices), and ACOUST, the kit pack's 12 one-shots: KICK SNARE XSTICK HITOM LOTOM
+* **Tracks:** 8, each one machine and voice: modelled 808, 909, SDS, CR-78 (FOMAJAM), EFM (Hortator's measured FM
+  voices), and ACOUST, the kit pack's 12 one-shots: KICK SNARE XSTICK HITOM LOTOM
   CHAT OHAT RIDE CRASH1 (bright) CRASH2 (dark) BRUSH1 (light) BRUSH2 (smack). Velocity plays through.
 * **Patterns:** 16 of 16 steps, accents, ratchets (2/3/4), per-step probability (100..13 %) and TUNE / DECAY locks
   (PATTERN, its LOCK page: SEL flips). Patterns 1-6 hold presets: HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA.
@@ -29,14 +29,11 @@ ABOUT, shows these names on the instrument too.
   [poketrack](https://github.com/konsumer/poketrack)), the effects, the themes, the screens and the SMK-37 layout
   are his. So are the drawing and clock code in `platform.c` and `clock.inc`, from foma.
 * **DEADACTIVE ([DeadActive](https://github.com/DeadActive))**, for [Hortator](https://github.com/DeadActive/hortator),
-  whose drum models are the MI and EFM machines (`hortator/`, `voices.c`): its integer ports of Plaits' drums and
-  its E-FM voices, measured knob by knob. Hortator's workflow (probability, locks) is where FOMADRUMS's step
+  whose E-FM drum voices, measured knob by knob, are the EFM machine (`hortator/`, `voices.c`). Hortator's workflow (probability, locks) is where FOMADRUMS's step
   features come from.
 * **Leo Kuroshita ([kurogedelic](https://github.com/kurogedelic)), Hügelton Instruments**, for
   [Felucca](https://github.com/hugelton/Felucca), which Hortator and FOMAJAM's platform both grew from, and whose
   DSP building blocks (`hortator/dsp.c`) are here.
-* **Émilie Gillet, Mutable Instruments**, for [Plaits](https://github.com/pichenettes/eurorack) and stmlib, whose
-  analog and synthetic kick, snare and hi-hat algorithms Hortator ported (MIT).
 * **Versilian Studios** and **Karoryfer Samples**, for [Virtuosity Drums](https://versilian-studios.com/virtuosity-drums/)
   (performed by Austin McMahon) and **Karoryfer Samples** for
   [Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums), which gave the acoustic kit its ten
@@ -54,7 +51,6 @@ come under other licences, all compatible with that, and their texts are in `LIC
 | --- | --- | --- |
 | FOMAJAM's code (`main.c`, `engine.c`, `drums.c`, `fx.c`, `groove.h`, `themes.h`, `tables.h`, `gains.h`), foma's (`clock.inc`, parts of `platform.c`), Hortator's (`hortator/`) | GPL-3.0-only | `../../LICENSE` |
 | The modelled voices: trommelsynthesizer (`drums.h`, the voice code in `drums.c`), altered | Zlib, Copyright (c) 2026 David Konsumer | `LICENSES/Zlib-poketrack.txt` |
-| Hortator's Plaits and stmlib ports (`hortator/dm_dsp.c`, `dm_kick.c`, `dm_snare.c`, `dm_metal.c`), notices kept in the files | MIT, Copyright 2012-2016 Emilie Gillet | `LICENSES/MIT-Mutable-Instruments.txt` |
 | The Terminus font (`font1.h`, repacked from FOMAJAM's `felucca_font.h`) | OFL-1.1, Copyright (C) 2020 Dimitar Toshkov Zhekov | `LICENSES/OFL-1.1-Terminus.txt` |
 | The kit's recordings (`fomakit.bin`, the data pack FOMAKIT) | CC0-1.0 | `LICENSES/CC0-1.0.txt`, `kit/ATTRIBUTION.txt` |
 | FOMADRUMS's own: `platform.c`, `voices.c`, `fm1.h`, `fomakit.py`, `kit/`, and the changes to the files above | GPL-3.0-only | `../../LICENSE` |
