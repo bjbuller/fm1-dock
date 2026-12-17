@@ -1,5 +1,5 @@
 diff --git a/dock/module.cfg b/dock/module.cfg
-index de90f561..83399bae 100644
+index de90f561..8fc68d3a 100644
 --- a/dock/module.cfg
 +++ b/dock/module.cfg
 @@ -1,4 +1,4 @@
@@ -7,7 +7,7 @@ index de90f561..83399bae 100644
  version = 1
  includes = ../firmware/src ../firmware/gen ../firmware/hal
 -cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -Wno-missing-braces
-+cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -DDRV_SLIM=1 -Wno-missing-braces
++cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -DDRV_SLIM=1 -DREV_SLIM=1 -Wno-missing-braces
 diff --git a/firmware/src/drive.c b/firmware/src/drive.c
 index a5a364cc..a7c51a21 100644
 --- a/firmware/src/drive.c
@@ -80,7 +80,7 @@ index a5a364cc..a7c51a21 100644
      }
  #if FR_C1
 diff --git a/firmware/src/params.c b/firmware/src/params.c
-index c32c54bf..78c4d902 100644
+index c32c54bf..10ba1b97 100644
 --- a/firmware/src/params.c
 +++ b/firmware/src/params.c
 @@ -85,7 +85,7 @@ static uint8_t drv_last = 1;       /* the drive TYPE last on: turning DRIVE up o
@@ -101,8 +101,17 @@ index c32c54bf..78c4d902 100644
      [P_RV_DECAY] = {"RDCY", 127, 64, F_R10, 92, 0},          /*        the REVERB page: the hall's length (64 = as before) */
      [P_RV_TONE] = {"RTON", 127, 64, F_BIP, 93, 0},           /*        its high damping, dark .. bright (64 = as before) */
      [P_RV_PREDLY] = {"PDLY", 127, 0, F_PDLY, 94, 0},         /*        pre-delay 0 .. 80 ms */
+@@ -160,7 +160,7 @@ static const pdesc_t PARAMS[P_COUNT] = {
+     [P_MOT_RATE] = {"RATE", 127, 78, F_HZ, 49, 0},           /* 0.5 .. 10.1 Hz (120 and up: 10.1); 78 = 3.5 Hz */
+     [P_MOT_SHAPE] = {"SHPE", 127, 0, F_R10, 50, 0},
+     [P_MOT_SYNC] = {"SYNC", 13, 0, F_DIV, 51, N_SYNC},
+-    [P_RV_TYPE] = {"RTYP", 3, 1, F_ENUM, 95, N_RV},          /* 0.9.5: OFF / HALL / PLATE / INFINITE (CC 95 in 4 bands) */
++    [P_RV_TYPE] = {"RTYP", REV_SLIM ? 2 : 3, 1, F_ENUM, 95, N_RV},          /* 0.9.5: OFF / HALL / PLATE / INFINITE (CC 95 in 4 bands) */
+     [P_RV_SIZE] = {"SIZE", 127, 0, F_RSIZE, 73, 0},          /*        0 = AUTO (from MIX, as before) */
+     [P_RV_MOD] = {"MOD", 127, 64, F_R10, 68, 0},             /*        64 = HALL's modulation as before */
+     [P_RV_LOCUT] = {"LCUT", 127, 0, F_LCUT, 69, 0},          /*        0 = off (as before), 20 .. 800 Hz */
 diff --git a/firmware/src/presets.c b/firmware/src/presets.c
-index 967788cf..ee69498c 100644
+index 967788cf..0e856e3f 100644
 --- a/firmware/src/presets.c
 +++ b/firmware/src/presets.c
 @@ -1,4 +1,11 @@
@@ -153,7 +162,13 @@ index 967788cf..ee69498c 100644
      P_LFO_SHAPE, 1, P_LFO_SYNC, 13, P_DL_SW, 1, P_DL_DEPTH, 14, P_DL_SYNC, 9, P_DL_FDBK, 40, P_DL_TONE, 60,
      P_RV_DEPTH, 20, P_RV_TYPE, 1, P_RV_LOCUT, 80, P_LEVEL, 44, 0xFF,
      /* F29 WURLI CHO: 140B + lush chorus + dotted-1/8 tape echo + plate (mirrors F12) */
-@@ -285,12 +292,12 @@ static const uint8_t PR_SDATA[] = {
+@@ -280,17 +287,17 @@ static const uint8_t PR_SDATA[] = {
+     P_TYPE, 2, P_DECAY, 100, P_RELEASE, 92, P_TONE, 52, P_BELL, 44, P_HAMMER, 44, P_NOISE, 30, P_CMP_SW, 1,
+     P_CMP_AMT, 46, P_CMP_RATIO, 1, P_CMP_ATK, 90, P_CMP_REL, 80, P_CMP_GAIN, 8, P_TW_SW, 1, P_TW_MODE, 0,
+     P_TW_DEPTH, 30, P_TW_RATE, 24, P_CP_SW, 1, P_CP_DEPTH, 56, P_CP_SPEED, 26, P_DL_SW, 3, P_DL_DEPTH, 24,
+-    P_DL_SYNC, 10, P_DL_FDBK, 70, P_DL_TONE, 46, P_RV_DEPTH, 70, P_RV_TYPE, 3, P_RV_DECAY, 40, P_RV_PREDLY, 60,
++    P_DL_SYNC, 10, P_DL_FDBK, 70, P_DL_TONE, 46, P_RV_DEPTH, 70, P_RV_TYPE, REV_SLIM ? 1 : 3, P_RV_DECAY, 40, P_RV_PREDLY, 60,
+     P_RV_TONE, 50, P_RV_LOCUT, 80, P_LEVEL, 48, 0xFF,
      /* U05 LO-FI: worn tape, a small amp: a mellow MOSFET drive (OHCD), a closed low-pass, a dark analog slap, a little
       * AM wobble at 1.7 Hz */
      P_TYPE, 0, P_NOISE, 48, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1, P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8,
@@ -168,3 +183,61 @@ index 967788cf..ee69498c 100644
      P_RV_DEPTH, 20, P_RV_TYPE, 2, P_RV_LOCUT, 70, P_LEVEL, 48, 0xFF,
      /* U07 SLOW PAN: the suitcase, a wide stereo pan at 2.1 Hz with a whisper of chorus, a soft analog echo, a hall */
      P_TYPE, 1, P_NOISE, 44, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1, P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8,
+diff --git a/firmware/src/rev_inf_none.c b/firmware/src/rev_inf_none.c
+new file mode 100644
+index 00000000..d335fd78
+--- /dev/null
++++ b/firmware/src/rev_inf_none.c
+@@ -0,0 +1,11 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++/* REVERB TYPE 3, INFINITE, left out (REV_SLIM, the slim dock build): rev_types.c's calls land here, and INFINITE plays
++ * as HALL (the framework's clamp), so none of these ever sounds. */
++#define REV_US_INF 0u
++typedef struct { int32_t quiet; } rev_inf_t;
++static void rev_inf_start(rev_inf_t *s) { s->quiet = 0; }
++static int rev_inf_active(const rev_inf_t *s) { (void)s; return 0; }
++static void rev_inf_run(rev_inf_t *s, const int32_t *in, int32_t *mid, int32_t *side, const rev_ctl_t *c)
++{
++    (void)s; (void)in; (void)mid; (void)side; (void)c;
++}
+diff --git a/firmware/src/rev_types.c b/firmware/src/rev_types.c
+index c9e0ef88..454be256 100644
+--- a/firmware/src/rev_types.c
++++ b/firmware/src/rev_types.c
+@@ -53,12 +53,18 @@ typedef struct {            /* filled by the framework once per control block */
+                              * releases the tail (it decays again) */
+ } rev_ctl_t;
+ 
++#ifndef REV_SLIM
++#define REV_SLIM 0
++#endif
+ #if FR_REV_HQ                /* (the full-rate TYPEs, a build switch: rev_hq.c, its own framework) */
+ #include "rev_hq.c"
+ #else
+ #ifndef REV_FILE_PLATE      /* (a test build may put another file in a TYPE's place) */
+ #define REV_FILE_PLATE "rev_plate.c"
+ #endif
++#if REV_SLIM                /* the slim dock build: INFINITE left out, it plays as HALL */
++#define REV_FILE_INF "rev_inf_none.c"
++#endif
+ #ifndef REV_FILE_INF
+ #define REV_FILE_INF "rev_inf.c"
+ #endif
+@@ -224,7 +230,7 @@ static void fx_reverb(int32_t *L, int32_t *R, uint32_t n)
+     uint32_t sb, i, j, pd = FX_PDLY_SAMPLES(fx_p[FXP_RV_PREDLY]);
+     int32_t rko, rq, vl, skn, sko, dryt = RV_DRYT(v, tgt, dv);
+     int quiet = !rv_running;
+-    if (tgt >= (int32_t)RV_N) tgt = RV_HALL;
++    if (tgt >= (int32_t)RV_N || (REV_SLIM && tgt == RV_INF)) tgt = RV_HALL;
+     if (!rv_running) { rv_md8 = md << 8; rv_mg = fx_p[FXP_RV_MOD] << 4; rv_hsz = size << 4; }
+     if (!rv_running || rv_vl < 0 || fx_quiet_blocks >= 2u) { rv_vl = v; rv_sk = sendn; rv_sko = sendo ? v * 258 : 0; }   /* (at
+                                                     * rest, or the out under -66 dBFS for 2 blocks, the boot's silence
+@@ -327,7 +333,7 @@ static void fx_reverb(int32_t *L, int32_t *R, uint32_t n)
+ static uint32_t rev_cost_us(void)
+ {
+     uint32_t t = (uint32_t)fx_p[FXP_RV_TYPE], a = rv_cur, us;
+-    if (t >= RV_N) t = RV_HALL;
++    if (t >= RV_N || (REV_SLIM && t == RV_INF)) t = RV_HALL;
+     if (!rv_running && !(fx_p[FXP_RV_DEPTH] && t)) return 0;
+     us = REV_US[a];
+     if (t && REV_US[t] > us) us = REV_US[t];

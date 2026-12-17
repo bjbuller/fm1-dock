@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Brandon's personal BARK EP "slim" dock (not for upstream): Aaron Reichow's bark-ep at a pinned commit, built as is
 # (the baseline, for its size) and with bark-slim.patch (DRV_SLIM: the OHCD and BHLUE drive TYPEs left out, their
-# presets moved to TSH8 / FDRV). Run from fm1-dock's root with JIELI_TOOLCHAIN set (CI: .github/workflows/bark-slim.yml).
+# presets moved to TSH8 / FDRV; REV_SLIM: the INFINITE reverb left out, it plays as HALL). Run from fm1-dock's root with JIELI_TOOLCHAIN set (CI: .github/workflows/bark-slim.yml).
 set -e
 BARK_REPO=https://github.com/areichow/bark-ep
 BARK_REV=2368164be1a6cc22e1b6762af070071bc7463018
