@@ -1,0 +1,170 @@
+diff --git a/dock/module.cfg b/dock/module.cfg
+index de90f561..83399bae 100644
+--- a/dock/module.cfg
++++ b/dock/module.cfg
+@@ -1,4 +1,4 @@
+ name = BARK-EP
+ version = 1
+ includes = ../firmware/src ../firmware/gen ../firmware/hal
+-cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -Wno-missing-braces
++cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -DDRV_SLIM=1 -Wno-missing-braces
+diff --git a/firmware/src/drive.c b/firmware/src/drive.c
+index a5a364cc..a7c51a21 100644
+--- a/firmware/src/drive.c
++++ b/firmware/src/drive.c
+@@ -33,7 +33,14 @@
+ #define DRV_DATA __attribute__((section(".data.drv")))
+ #endif
+ 
++#ifndef DRV_SLIM
++#define DRV_SLIM 0
++#endif
++#if DRV_SLIM                 /* the slim dock build: OFF, FDRV, KHLON, TSH8 (OHCD and BHLUE left out) */
++#define DRV_N 4u
++#else
+ #define DRV_N 6u                   /* P_DRV_SW values: OFF, FDRV and the four TYPEs */
++#endif
+ #define DRV_BLK 256u               /* the most samples a call (fx_process: a block) */
+ /* The cost of a TYPE, us per 256-sample block, counted whole (tools/drive_insns.py, pi32v2 -Os, ~1.6 us per
+  * instruction per sample; FDRV pays none of it):
+@@ -436,20 +443,28 @@ static const int32_t *dr_os2_c(const int32_t *m, int32_t gq, int32_t dgq, int32_
+ #endif
+ #include DRV_FILE_KHLON
+ #include DRV_FILE_TSH8
++#if !DRV_SLIM
+ #include DRV_FILE_OHCD
+ #include DRV_FILE_BHLUE
++#endif
+ 
+ #define DRV_US_T(k) (DRV_US_CORE + (k))                 /* a TYPE's cost all wet (fx_cost_us) */
++#if DRV_SLIM
++static const uint16_t DRV_US[DRV_N] = {0, 0, DRV_US_T(DRV_US_KHLON), DRV_US_T(DRV_US_TSH8)};
++_Static_assert(DRV_US_KHLON <= DRV_US_KERNEL_MAX && DRV_US_TSH8 <= DRV_US_KERNEL_MAX,
++               "a DRIVE TYPE over its CPU budget (DRV_US_MAX, the framework and the blend included)");
++#else
+ static const uint16_t DRV_US[DRV_N] = {0, 0, DRV_US_T(DRV_US_KHLON), DRV_US_T(DRV_US_TSH8), DRV_US_T(DRV_US_OHCD),
+                                        DRV_US_T(DRV_US_BHLUE)};
+ _Static_assert(DRV_US_KHLON <= DRV_US_KERNEL_MAX && DRV_US_TSH8 <= DRV_US_KERNEL_MAX &&
+                DRV_US_OHCD <= DRV_US_KERNEL_MAX && DRV_US_BHLUE <= DRV_US_KERNEL_MAX,
+                "a DRIVE TYPE over its CPU budget (DRV_US_MAX, the framework and the blend included)");
++#endif
+ /* once at boot, from the main loop (bark-ep.c app_main, the settings applied): the tables a TYPE builds in RAM, whole,
+  * so no audio block ever builds one whole (a TYPE that runs before this passes its input through) */
+ static void drv_boot(void)
+ {
+-#if BHLUE_AA
++#if !DRV_SLIM && BHLUE_AA
+     if (!bh_gf_ok) bh_gf_build();
+ #endif
+     if (!ts_ok) ts_first(fx_p[FXP_DRIVE]);              /* (TSH8: its first diode table, at the AMOUNT set) */
+@@ -460,8 +475,10 @@ static __attribute__((noinline)) void drv_reset(uint32_t t)
+     switch (t) {
+     case 2: drv_khlon_reset(); break;
+     case 3: drv_tsh8_reset(); break;
++#if !DRV_SLIM
+     case 4: drv_ohcd_reset(); break;
+     case 5: drv_bhlue_reset(); break;
++#endif
+     default: break;                                       /* (FDRV keeps its state, as it always did) */
+     }
+     drv_rlast = 0;
+@@ -514,8 +531,10 @@ static void drv_run(uint32_t t, const int32_t *in, int32_t *out, uint32_t n, con
+     switch (t) {
+     case 2: drv_khlon_run(in, out, n, c); break;
+     case 3: drv_tsh8_run(in, out, n, c); break;
++#if !DRV_SLIM
+     case 4: drv_ohcd_run(in, out, n, c); break;
+     case 5: drv_bhlue_run(in, out, n, c); break;
++#endif
+     default: break;
+     }
+ #if FR_C1
+diff --git a/firmware/src/params.c b/firmware/src/params.c
+index c32c54bf..78c4d902 100644
+--- a/firmware/src/params.c
++++ b/firmware/src/params.c
+@@ -85,7 +85,7 @@ static uint8_t drv_last = 1;       /* the drive TYPE last on: turning DRIVE up o
+ FR_COLD static int32_t drv_cc84(uint32_t v)
+ {
+     int32_t t, x = 0;
+-    for (t = 1; t < 6; t++) if (v >= DRV_CC84[t] && DRV_CC84[t] >= DRV_CC84[x]) x = t;
++    for (t = 1; t < (int32_t)DRV_N; t++) if (v >= DRV_CC84[t] && DRV_CC84[t] >= DRV_CC84[x]) x = t;
+     return x;
+ }
+ static const char *const N_RV[] = {"OFF", "HALL", "PLATE", "INF"};   /* the reverb's TYPE (rev_types.c RV_*) */
+@@ -151,7 +151,7 @@ static const pdesc_t PARAMS[P_COUNT] = {
+     [P_LFO_RETRIG] = {"TRIG", 1, 0, F_ENUM, 78, N_RETRIG},
+     [P_DRV_TONE] = {"DTON", 127, 64, F_BIP, 82, 0},          /* 0.9.3: the DRIVE page: tone dark .. bright (64 = flat) */
+     [P_DRV_MIX] = {"DMIX", 127, 127, F_R10, 83, 0},          /*        dry / wet (127 = all driven, as before) */
+-    [P_DRV_SW] = {"DRV", 5, 1, F_ENUM, 84, N_DRV},           /*        OFF / the TYPE (on: DRIVE 0 is still off) */
++    [P_DRV_SW] = {"DRV", DRV_N - 1u, 1, F_ENUM, 84, N_DRV},           /*        OFF / the TYPE (on: DRIVE 0 is still off) */
+     [P_RV_DECAY] = {"RDCY", 127, 64, F_R10, 92, 0},          /*        the REVERB page: the hall's length (64 = as before) */
+     [P_RV_TONE] = {"RTON", 127, 64, F_BIP, 93, 0},           /*        its high damping, dark .. bright (64 = as before) */
+     [P_RV_PREDLY] = {"PDLY", 127, 0, F_PDLY, 94, 0},         /*        pre-delay 0 .. 80 ms */
+diff --git a/firmware/src/presets.c b/firmware/src/presets.c
+index 967788cf..ee69498c 100644
+--- a/firmware/src/presets.c
++++ b/firmware/src/presets.c
+@@ -1,4 +1,11 @@
+ /* SPDX-License-Identifier: GPL-3.0-only */
++#if DRV_SLIM            /* the slim dock build: OHCD presets on TSH8, BHLUE presets on FDRV */
++#define DRV_PR_OHCD 3
++#define DRV_PR_BHLUE 1
++#else
++#define DRV_PR_OHCD 4
++#define DRV_PR_BHLUE 5
++#endif
+ /* Frodhes presets (IMPLEMENTATION-v3 §10.6, §12): 19 factory presets (const; F13 / F14 VIBES, F15 / F16 MARIMBA, the
+  * rest Rhodes; 0.9.10 reordered them: see PR_FDATA) and 16 user presets in a bank of two
+  * flash sectors written alternately (A 0x97000, B 0x98000): erase the older sector, write the records, the header
+@@ -132,7 +139,7 @@ static const uint8_t PR_FDATA[] = {   /* the factory records, one after another:
+     P_RV_LOCUT, 70, P_LEVEL, 41, P_TONE, 112, P_BARK, 80, P_BELL, 64, P_HAMMER, 96, P_DECAY, 72, 0xFF,
+     /* F09 70S PHASER: a slow, deep phaser with feedback on a lightly driven, bright stage piano (the bark low), a dark
+      * analog echo, a plate */
+-    P_TYPE, 0, P_NOISE, 48, P_DRIVE, 34, P_DRV_SW, 5, P_BARK, 48, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1,
++    P_TYPE, 0, P_NOISE, 48, P_DRIVE, 34, P_DRV_SW, DRV_PR_BHLUE, P_BARK, 48, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1,
+     P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8, P_PH_SW, 1, P_PH_DEPTH, 85, P_PH_SPEED, 30, P_PH_FDBK, 64,
+     P_DL_SW, 2, P_DL_DEPTH, 12, P_DL_SYNC, 9, P_DL_FDBK, 30, P_DL_TONE, 50, P_RV_DEPTH, 22, P_RV_TYPE, 2,
+     P_RV_LOCUT, 70, P_LEVEL, 75, P_TONE, 112, P_BELL, 96, P_HAMMER, 96, P_DECAY, 72, 0xFF,
+@@ -143,7 +150,7 @@ static const uint8_t PR_FDATA[] = {   /* the factory records, one after another:
+     /* F11 RESO SWEEP: a driven tone into the resonant LP12, the LFO's triangle sweeping it over 2 bars, a quarter-note
+      * digital echo, a hall */
+     P_TYPE, 0, P_NOISE, 48, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 3, P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8,
+-    P_DRIVE, 53, P_DRV_SW, 4, P_DRV_TONE, 60, P_FL_TYPE, 1, P_FL_FREQ, 76, P_FL_RESO, 88, P_FL_LFO, 64,
++    P_DRIVE, 53, P_DRV_SW, DRV_PR_OHCD, P_DRV_TONE, 60, P_FL_TYPE, 1, P_FL_FREQ, 76, P_FL_RESO, 88, P_FL_LFO, 64,
+     P_LFO_SHAPE, 1, P_LFO_SYNC, 13, P_DL_SW, 1, P_DL_DEPTH, 14, P_DL_SYNC, 9, P_DL_FDBK, 40, P_DL_TONE, 60,
+     P_RV_DEPTH, 22, P_RV_TYPE, 1, P_RV_LOCUT, 80, P_LEVEL, 52, P_TONE, 64, P_BARK, 64, P_BELL, 64, P_HAMMER, 64,
+     P_DECAY, 64, 0xFF,
+@@ -210,7 +217,7 @@ static const uint8_t PR_FDATA[] = {   /* the factory records, one after another:
+     P_CMP_AMT, 36, P_CMP_RATIO, 3, P_CMP_ATK, 100, P_CMP_REL, 72, P_CMP_GAIN, 8, P_RV_DEPTH, 20, P_RV_TYPE, 2,
+     P_RV_LOCUT, 70, P_BARK, 72, P_LEVEL, 58, 0xFF,
+     /* F26 200A PHASE: 70s phaser + BHLUE drive + analog echo + plate (mirrors F09) */
+-    P_TYPE, 7, P_DRIVE, 32, P_DRV_SW, 5, P_BARK, 56, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1, P_CMP_ATK, 80,
++    P_TYPE, 7, P_DRIVE, 32, P_DRV_SW, DRV_PR_BHLUE, P_BARK, 56, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1, P_CMP_ATK, 80,
+     P_CMP_REL, 72, P_CMP_GAIN, 8, P_PH_SW, 1, P_PH_DEPTH, 85, P_PH_SPEED, 30, P_PH_FDBK, 64, P_DL_SW, 2,
+     P_DL_DEPTH, 12, P_DL_SYNC, 9, P_DL_FDBK, 30, P_DL_TONE, 50, P_RV_DEPTH, 22, P_RV_TYPE, 2, P_RV_LOCUT, 70,
+     P_LEVEL, 70, 0xFF,
+@@ -220,7 +227,7 @@ static const uint8_t PR_FDATA[] = {   /* the factory records, one after another:
+     P_RV_LOCUT, 80, P_LEVEL, 31, 0xFF,
+     /* F28 WURLI SWP: OHCD drive + resonant LP12 LFO sweep + digital echo + hall (mirrors F11) */
+     P_TYPE, 7, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 3, P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8,
+-    P_DRIVE, 48, P_DRV_SW, 4, P_DRV_TONE, 60, P_FL_TYPE, 1, P_FL_FREQ, 76, P_FL_RESO, 88, P_FL_LFO, 64,
++    P_DRIVE, 48, P_DRV_SW, DRV_PR_OHCD, P_DRV_TONE, 60, P_FL_TYPE, 1, P_FL_FREQ, 76, P_FL_RESO, 88, P_FL_LFO, 64,
+     P_LFO_SHAPE, 1, P_LFO_SYNC, 13, P_DL_SW, 1, P_DL_DEPTH, 14, P_DL_SYNC, 9, P_DL_FDBK, 40, P_DL_TONE, 60,
+     P_RV_DEPTH, 20, P_RV_TYPE, 1, P_RV_LOCUT, 80, P_LEVEL, 44, 0xFF,
+     /* F29 WURLI CHO: 140B + lush chorus + dotted-1/8 tape echo + plate (mirrors F12) */
+@@ -285,12 +292,12 @@ static const uint8_t PR_SDATA[] = {
+     /* U05 LO-FI: worn tape, a small amp: a mellow MOSFET drive (OHCD), a closed low-pass, a dark analog slap, a little
+      * AM wobble at 1.7 Hz */
+     P_TYPE, 0, P_NOISE, 48, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1, P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8,
+-    P_DRV_SW, 4, P_DRIVE, 46, P_DRV_TONE, 40, P_FL_TYPE, 1, P_FL_FREQ, 72, P_FL_RESO, 24, P_DL_SW, 2, P_DL_DEPTH, 16,
++    P_DRV_SW, DRV_PR_OHCD, P_DRIVE, 46, P_DRV_TONE, 40, P_FL_TYPE, 1, P_FL_FREQ, 72, P_FL_RESO, 24, P_DL_SW, 2, P_DL_DEPTH, 16,
+     P_DL_SYNC, 3, P_DL_FDBK, 9, P_DL_TONE, 36, P_TW_SW, 1, P_TW_MODE, 1, P_TW_DEPTH, 36, P_TW_RATE, 44,
+     P_RV_DEPTH, 18, P_RV_TYPE, 1, P_RV_TONE, 44, P_RV_LOCUT, 80, P_LEVEL, 52, 0xFF,
+     /* U06 HARD TREM: the amp tremolo, a near-square chop at 6 Hz over a soft two-stage breakup (BHLUE), a plate */
+     P_TYPE, 0, P_NOISE, 48, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1, P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8,
+-    P_DRV_SW, 5, P_DRIVE, 30, P_TW_SW, 1, P_TW_MODE, 1, P_TW_DEPTH, 100, P_TW_RATE, 100, P_TW_SHAPE, 56, P_BARK, 72,
++    P_DRV_SW, DRV_PR_BHLUE, P_DRIVE, 30, P_TW_SW, 1, P_TW_MODE, 1, P_TW_DEPTH, 100, P_TW_RATE, 100, P_TW_SHAPE, 56, P_BARK, 72,
+     P_RV_DEPTH, 20, P_RV_TYPE, 2, P_RV_LOCUT, 70, P_LEVEL, 48, 0xFF,
+     /* U07 SLOW PAN: the suitcase, a wide stereo pan at 2.1 Hz with a whisper of chorus, a soft analog echo, a hall */
+     P_TYPE, 1, P_NOISE, 44, P_CMP_SW, 1, P_CMP_AMT, 50, P_CMP_RATIO, 1, P_CMP_ATK, 80, P_CMP_REL, 72, P_CMP_GAIN, 8,
