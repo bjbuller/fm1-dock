@@ -1,3 +1,146 @@
+diff --git a/dock/bark_bite_smk.h b/dock/bark_bite_smk.h
+new file mode 100644
+index 00000000..c829bfdd
+--- /dev/null
++++ b/dock/bark_bite_smk.h
+@@ -0,0 +1,137 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++/* BARK BITE's SMK-37 controls on fm1-dock (BARK_BITE; included by bark_ep_module.c after bark-ep.c). The host sends
++ * the SMK-37's faders as CC 70..73 and its mod wheel as CC 1 on the keys' channel, and its own buttons (HB_F_XBTN)
++ * as KNOB BANK, FADER BANK, < and >. After the standalone SMK build's design (bark-ep_smk.h, genkigenki's):
++ *   faders      bank A: the engine's first VOICE page (TONE BARK BELL HAMMER); FADER BANK: bank B, the PERFORM
++ *               knobs' four (ASSIGN sets them), its light on. Soft takeover: a fader takes over once it reaches the
++ *               value (after a bank change, a preset, a knob or MIDI moved it); the footer says where to go
++ *   mod wheel   the DRIVE's AMOUNT, on top of the sound's own: at rest the sound's AMOUNT, up from there to the
++ *               top; a drive that was off comes on with the wheel and goes off again at rest
++ *   < >         the previous / next page (as SELECT)
++ * CC 70..73 and CC 1 no longer reach BARK's own CC map (FILTER TYPE, RESO, LFO, REVERB SIZE by CC). The ISR side
++ * (mod_cc, mod_midi) only keeps the values; the main loop (bb_poll, from mod_draw) acts on them. */
++static volatile uint8_t bb_fad_in[4], bb_fad_new, bb_modw_in, bb_modw_new;
++static uint8_t bb_bank;                         /* 0 = A (the voice), 1 = B (the PERFORM knobs) */
++static struct { uint8_t slot, own, side, val, seen; } bb_fad[4];
++static int32_t bb_modw = 0, bb_mod_base = -1;   /* the wheel 0..127; the sound's AMOUNT when it left rest (-1: at rest) */
++static uint8_t bb_mod_sw;                       /* the drive's switch when the wheel left rest */
++
++static int bb_cc_in(uint32_t num, uint32_t val)   /* 1: taken (ISR or main loop: only stores) */
++{
++    if (num >= 70u && num <= 73u) { bb_fad_in[num - 70u] = (uint8_t)(val & 127u); bb_fad_new |= (uint8_t)(1u << (num - 70u)); return 1; }
++    if (num == 1u) { bb_modw_in = (uint8_t)(val & 127u); bb_modw_new = 1; return 1; }
++    return 0;
++}
++
++FR_COLD static uint32_t bb_fad_slot(uint32_t i)
++{
++    const ectl_t *c;
++    if (bb_bank) return slot_at_v(PG_PERF, 0, i);
++    c = voice_ctl(0, i);
++    return c ? c->id : S_NONE;
++}
++FR_COLD static const char *bb_fad_name(uint32_t i)
++{
++    const ectl_t *c = voice_ctl(0, i);
++    return bb_bank ? slot_label_v(PG_PERF, 0, i) : c ? c->name : "";
++}
++FR_COLD static void bb_slot_set(uint32_t s, int32_t t)   /* a card's slot to t, as its knob would turn it there */
++{
++    uint32_t n;
++    for (n = 0; n < 128u; n++) {
++        int32_t hi, v = slot_val(s, &hi), d = t - v;
++        if (!d) break;
++        if (s >= P_COUNT || PARAMS[s].fmt == F_ENUM || PARAMS[s].fmt == F_DIV || slot_synced(s)) d = sgn(d);
++        slot_turn(s, d);
++        if (slot_val(s, &hi) == v) break;       /* (no further: a synced or clamped one) */
++    }
++    if (s < P_COUNT) perf_wake(s);              /* an effect's amount up from 0 switches it on (PERFORM) */
++}
++FR_COLD static void bb_fad_say(uint32_t i, uint32_t s, const char *pre)
++{
++    char m[40], t[16];
++    uint32_t n = 0;
++    p_strcpy(m, bb_fad_name(i), 12);
++    while (m[n]) n++;
++    m[n++] = ' ';
++    if (pre) { p_strcpy(m + n, pre, 8); while (m[n]) n++; }
++    slot_text(s, t);
++    p_strcpy(m + n, t, 15);
++    ui_say(m);
++}
++FR_COLD static void bb_faders(void)
++{
++    uint32_t i, nw = bb_fad_new;
++    bb_fad_new = 0;
++    for (i = 0; i < 4u; i++) {
++        uint32_t s = bb_fad_slot(i), f;
++        int32_t hi, cur, t, tol;
++        if (s != bb_fad[i].slot) { bb_fad[i].slot = (uint8_t)s; bb_fad[i].own = 0; bb_fad[i].side = 0; }
++        if (!(nw >> i & 1u) || s == S_NONE) continue;
++        f = bb_fad_in[i];
++        cur = slot_val(s, &hi);
++        if (hi < 1) hi = 1;
++        t = (int32_t)((f * (uint32_t)hi + 63u) / 127u);
++        if (bb_fad[i].own && cur != bb_fad[i].val) { bb_fad[i].own = 0; bb_fad[i].side = 0; }   /* moved elsewhere */
++        if (!bb_fad[i].own) {
++            uint32_t side = t < cur ? 1u : t > cur ? 2u : 0u;
++            tol = hi / 32;
++            if ((t >= cur - tol && t <= cur + tol) || (bb_fad[i].side && side && side != bb_fad[i].side)) bb_fad[i].own = 1;
++            else { bb_fad[i].side = (uint8_t)side; bb_fad_say(i, s, side == 1u ? "UP TO " : "DOWN TO "); continue; }
++        }
++        bb_slot_set(s, t);
++        bb_fad[i].val = (uint8_t)slot_val(s, &hi);
++        bb_fad_say(i, s, 0);
++        ui_mark(E_CARDS);
++        ui_mark(E_HEADER);
++    }
++}
++FR_COLD static void bb_wheel(void)
++{
++    int32_t w, hi, t;
++    if (!bb_modw_new) return;
++    bb_modw_new = 0;
++    w = bb_modw_in;
++    if (w == bb_modw) return;
++    if (bb_mod_base < 0) {                      /* leaving rest: the sound's own AMOUNT is the floor */
++        if (!w) return;
++        bb_mod_sw = (uint8_t)PV(P_DRV_SW);
++        bb_mod_base = bb_mod_sw ? slot_val(P_DRIVE, &hi) : 0;
++    }
++    bb_modw = w;
++    slot_val(P_DRIVE, &hi);
++    if (hi < 1) hi = 1;
++    t = bb_mod_base + ((hi - bb_mod_base) * w + 63) / 127;
++    bb_slot_set(P_DRIVE, t);                    /* (perf_wake: a drive that was off comes on) */
++    if (!w) {                                   /* back at rest: the sound as it was */
++        if (!bb_mod_sw) param_set(P_DRV_SW, 0);
++        bb_mod_base = -1;
++    }
++    ui_mark(E_CARDS);
++    ui_mark(E_HEADER);
++}
++FR_COLD static void bb_leds(void)
++{
++    if (HB_HOST_HAS(H, led)) H->led(HB_LED_XBTN(HB_BTN_FADER_BANK), bb_bank != 0u);
++}
++FR_COLD static int bb_button(uint32_t id)       /* an SMK-37 button down (HB_F_XBTN); 1: taken */
++{
++    if (id == HB_BTN_FADER_BANK) {
++        bb_bank ^= 1u;                          /* a new bank: every fader takes over again */
++        ui_say(bb_bank ? "FADERS B: PERFORM" : "FADERS A: VOICE");
++        bb_leds();
++        return 1;
++    }
++    if ((id == HB_BTN_LEFT || id == HB_BTN_RIGHT) && !pr_save_mode) {   /* < >: SELECT's step */
++        int32_t p = clampi((int32_t)pg_pos(ui_page, ui_vp_ok()) + (id == HB_BTN_RIGHT ? 1 : -1), 0, (int32_t)pg_count() - 1);
++        uint32_t vp, pg = pg_at((uint32_t)p, &vp);
++        if (pg != ui_page || vp != ui_vp) ui_goto_v(pg, vp);
++        return 1;
++    }
++    return id >= HB_BTN_KNOB_BANK;              /* (KNOB BANK: nothing yet; never to the FM-1's buttons) */
++}
++FR_COLD static void bb_poll(void)               /* the main loop, once a pass */
++{
++    bb_faders();
++    bb_wheel();
++}
 diff --git a/dock/bark_ep_dock_hal.h b/dock/bark_ep_dock_hal.h
 index 550024e0..50f36ec3 100644
 --- a/dock/bark_ep_dock_hal.h
@@ -20,10 +163,68 @@ index 550024e0..50f36ec3 100644
  #ifndef APP_VER
  #define APP_VER "dock"
 diff --git a/dock/bark_ep_module.c b/dock/bark_ep_module.c
-index 734ee3d6..e17fca99 100644
+index 734ee3d6..fae929e4 100644
 --- a/dock/bark_ep_module.c
 +++ b/dock/bark_ep_module.c
-@@ -103,7 +103,11 @@ static void mod_draw(uint32_t full)
+@@ -2,6 +2,12 @@
+ /* Bark EP module entry point for fm1-dock (HB_ABI = 2). */
+ #define RH_CC_EN 0
+ #include "bark-ep.c"
++#if defined(BARK_BITE) && BARK_BITE
++#include "bark_bite_smk.h"   /* the SMK-37's faders, mod wheel, FADER BANK and < > */
++#define BB_CC(num, val) do { if (bb_cc_in((num), (val))) return; } while (0)
++#else
++#define BB_CC(num, val) do { } while (0)
++#endif
+ 
+ FR_COLD static uint32_t dock_key_vel_get(uint32_t k)
+ {
+@@ -45,6 +51,9 @@ FR_COLD static int mod_init(const hb_host_t *h)
+         H->sense_set(1u, 1u, 70u, KV_CEIL);
+     app_init();
+     dock_key0_sync();
++#if defined(BARK_BITE) && BARK_BITE
++    bb_leds();
++#endif
+     return 0;
+ }
+ 
+@@ -62,11 +71,13 @@ static void mod_note(uint32_t ch, uint32_t key, uint32_t vel)
+ 
+ static void mod_cc(uint32_t ch, uint32_t num, uint32_t val)
+ {
++    BB_CC(num & 127u, val);
+     hbf_midi(0xB0u | (ch & 15u), num & 127u, val & 127u);
+ }
+ 
+ static void mod_midi(uint32_t st, uint32_t d1, uint32_t d2)
+ {
++    if ((st & 0xF0u) == 0xB0u) BB_CC(d1 & 127u, d2);
+     hbf_midi(st, d1, d2);
+ }
+ 
+@@ -77,6 +88,10 @@ static void mod_render(int32_t *out, uint32_t n)
+ 
+ static void mod_ui(uint32_t ev, int32_t arg)
+ {
++#if defined(BARK_BITE) && BARK_BITE
++    if (HB_EV_KIND(ev) == HB_EV_BTN_DOWN && bb_button(HB_EV_ID(ev))) return;
++    if (HB_EV_KIND(ev) == HB_EV_BTN_UP && HB_EV_ID(ev) >= HB_BTN_KNOB_BANK) return;
++#endif
+     if (HB_EV_KIND(ev) == HB_EV_KEY_DOWN) {
+         uint32_t id = HB_EV_ID(ev);
+         if (id < 27u) {
+@@ -96,6 +111,9 @@ static void mod_ui(uint32_t ev, int32_t arg)
+ static void mod_draw(uint32_t full)
+ {
+     if (full) ui_draw_page_change();
++#if defined(BARK_BITE) && BARK_BITE
++    bb_poll();
++#endif
+     app_step();
+     dock_key0_sync();
+ }
+@@ -103,7 +121,11 @@ static void mod_draw(uint32_t full)
  __attribute__((section(".hb_desc"), used))
  const hb_module_t hb_module = {
      .abi = HB_ABI,
@@ -35,6 +236,17 @@ index 734ee3d6..e17fca99 100644
      .init = mod_init,
      .release = mod_release,
      .note = mod_note,
+@@ -113,6 +135,10 @@ const hb_module_t hb_module = {
+     .draw = mod_draw,
+     .params = 0,
+     .n_params = 0,
++#if defined(BARK_BITE) && BARK_BITE
++    .flags = HB_F_SCREEN | HB_F_PANEL | HB_F_MIDI_RT | HB_F_XBTN,
++#else
+     .flags = HB_F_SCREEN | HB_F_PANEL | HB_F_MIDI_RT,
++#endif
+     .midi = mod_midi,
+ };
 diff --git a/dock/module.cfg b/dock/module.cfg
 index de90f561..d8766b79 100644
 --- a/dock/module.cfg
@@ -311,10 +523,23 @@ index c9e0ef88..454be256 100644
      us = REV_US[a];
      if (t && REV_US[t] > us) us = REV_US[t];
 diff --git a/firmware/src/ui.c b/firmware/src/ui.c
-index 023c2b47..f1c1bd46 100644
+index 023c2b47..72039513 100644
 --- a/firmware/src/ui.c
 +++ b/firmware/src/ui.c
-@@ -162,7 +162,7 @@ FR_COLD static uint32_t pg_at(uint32_t k, uint32_t *vp)         /* the k-th page
+@@ -103,7 +103,11 @@ FR_COLD static const ectl_t *eng_head(uint32_t h)              /* the engine's h
+     return 0;
+ }
+ FR_COLD static uint32_t vp_eng(void) { return (eng_ui()->n + 3u) / 4u; }     /* the engine's own VOICE pages */
+-FR_COLD static uint32_t vp_count(void) { return vp_eng() + 1u; }               /* and the velocity page, the last */
++#if defined(BARK_BITE) && BARK_BITE           /* BARK BITE: the velocity page is the main page's K2..K4 */
++FR_COLD static uint32_t vp_count(void) { return vp_eng(); }
++#else
++FR_COLD static uint32_t vp_count(void) { return vp_eng() + 1u; }
++#endif               /* and the velocity page, the last */
+ /* the last VOICE page, every engine (0.9.10, the user): the two velocity layers side by side. RESPONSE, the sound's
+  * answer to a velocity (every note: the keys, MIDI, the arpeggiator, the sequencer); TOUCH and KEY VEL, how the FM-1's
+  * own keys turn a press into a velocity (a MIDI note's velocity is never changed). (They were FRODHES K4, SETUP K4
+@@ -162,14 +166,18 @@ FR_COLD static uint32_t pg_at(uint32_t k, uint32_t *vp)         /* the k-th page
      *vp = 0;
      return PG_PERF;
  }
@@ -323,7 +548,40 @@ index 023c2b47..f1c1bd46 100644
                                               "PHASER", "CHORUS", "DELAY", "TEMPO", "SCALE", "CHORD", "SEQUENCER",
                                               "ARPEGGIO", "LFO", "SETUP", "MIDI", "DRIVE", "REVERB", "DISPLAY",
                                               "REVERB 2", "EQ", "SEQUENCER 2", "DISPLAY 2", "VELOCITY", "KEY OFFSET"};
-@@ -1055,7 +1055,7 @@ FR_COLD static void draw_header(void)
+ static const uint8_t PAGE_S[PG_N][4] = {                /* VOICE and FRODHES K2 / K3: the engine's (slot_at) */
+     {S_PERF0, S_PERF0 + 1, S_PERF0 + 2, S_PERF0 + 3},
+     {S_ASG0, S_ASG0 + 1, S_ASG0 + 2, S_ASG0 + 3},
++#if defined(BARK_BITE) && BARK_BITE
++    {P_TYPE, S_VRESP, S_TOUCH, S_KVEL},                /* BARK BITE: TYPE and the velocity page's three */
++#else
+     {P_TYPE, S_NONE, S_NONE, S_NONE},                  /* (K4 KEY VEL: the velocity page, VEL_S) */
++#endif
+     {S_NONE, S_NONE, S_NONE, S_NONE},
+     {S_NONE, S_NONE, S_NONE, S_NONE},
+     {P_CMP_AMT, P_CMP_RATIO, P_CMP_ATK, P_CMP_GAIN},
+@@ -199,7 +207,11 @@ static const uint8_t PAGE_S[PG_N][4] = {                /* VOICE and FRODHES K2
+ static const char *const PAGE_LAB[PG_N][4] = {
+     {"", "", "", ""},                                   /* PERFORM: the assigned parameter's name (slot_label) */
+     {"PLAYS", "PLAYS", "PLAYS", "PLAYS"},
++#if defined(BARK_BITE) && BARK_BITE
++    {"TYPE", "RESPONSE", "TOUCH", "KEY VEL"},
++#else
+     {"TYPE", "", "", ""},
++#endif
+     {"", "", "", ""},
+     {"", "", "", ""},
+     {"THRESH", "RATIO", "ATTACK", "MAKEUP"},
+@@ -604,7 +616,9 @@ FR_COLD static void perf_wake(uint32_t id)
+ FR_COLD static const ectl_t *page_ctl(uint32_t pg, uint32_t vp, uint32_t k)
+ {
+     if (pg == PG_VOICE) return voice_ctl(vp, k);
++#if !(defined(BARK_BITE) && BARK_BITE)
+     if (pg == PG_PIANO && (k == 1u || k == 2u)) return eng_head(k);
++#endif
+     return 0;
+ }
+ /* the slot a card shows: the engine's, else the page's; PERFORM's are resolved to the assigned parameter */
+@@ -1055,7 +1069,7 @@ FR_COLD static void draw_header(void)
      int32_t x;
      uint32_t n = 0;
      cv_begin(240, HD_H, FC_BG);
@@ -332,7 +590,7 @@ index 023c2b47..f1c1bd46 100644
      nm[16] = 0;
      slot_text(S_BPM, b);
      batt_icon(230 - 17, 6, FC_LAB, FC_VAL, FC_BG);
-@@ -1844,7 +1844,7 @@ FR_COLD static void draw_footer(void)
+@@ -1844,7 +1858,7 @@ FR_COLD static void draw_footer(void)
                                                           * (calibration), the audio's time */
          char t[44];
          uint32_t n;
@@ -341,7 +599,7 @@ index 023c2b47..f1c1bd46 100644
          n = 0; while (t[n]) n++;
          p_strcpy(t + n, "  BAT ", 6); p_fmt_int(t + n + 6, batt_raw());
          ft_c(7, t, UI_ACC);
-@@ -1984,9 +1984,13 @@ FR_COLD static void ui_splash_draw_step(uint32_t step, int redraw_text)
+@@ -1984,9 +1998,13 @@ FR_COLD static void ui_splash_draw_step(uint32_t step, int redraw_text)
          uint16_t tcol = step < 10u ? C_LINE : step == 11u ? C_WHITE : UI_ACC;
          uint16_t scol = step < 11u ? C_LINE : step == 11u ? FC_DIM : FC_LAB;
          cv_begin(240, 64, C_BLACK);

@@ -10,6 +10,11 @@ Aaron's BARK EP; only features were left out.
   F26 200A PHASE, U06 HARD TREM); U04 DREAM PAD from INFINITE to HALL. A saved sound on OHCD or BHLUE plays FDRV.
 - Name: module BARK-BITE, BARK BITE on the screen (BARK_BITE). It is a module of its own, beside BARK-EP rather than
   in its place: remove BARK-EP to free its room.
+- SMK-37 controls (dock/bark_bite_smk.h): faders bank A = TONE BARK BELL HAMMER (the first VOICE page), FADER BANK
+  = bank B (the four PERFORM knobs, its light on), soft takeover; mod wheel = DRIVE AMOUNT on top of the sound's own
+  (a drive that was off comes on, and goes off again at rest); < > = previous / next page. CC 70..73 and CC 1 no
+  longer reach BARK's CC map (FILTER TYPE, RESO, LFO, REVERB SIZE by CC).
+- Main page (BARK BITE): TYPE, RESPONSE, TOUCH, KEY VEL; the VOICE velocity page (VOICE 3/3) is gone.
 - Install order: Bark Bite first, then BLUETOOTH, so both land in Area 1.
 
 `build.sh` builds the pinned BARK EP commit as is and with `bark-bite.patch`; CI (`bark-bite.yml`) prints both sizes.
