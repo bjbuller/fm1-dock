@@ -1,13 +1,82 @@
+diff --git a/dock/bark_ep_dock_hal.h b/dock/bark_ep_dock_hal.h
+index 550024e0..50f36ec3 100644
+--- a/dock/bark_ep_dock_hal.h
++++ b/dock/bark_ep_dock_hal.h
+@@ -11,8 +11,15 @@ int memcmp(const void *a, const void *b, size_t n);
+ size_t strlen(const char *s);
+ #include "hb_fm1.h"
+ 
++#ifndef BARK_TITLE         /* the name on the screen: BARK BITE for Brandon's slim dock build (BARK_BITE) */
++#if defined(BARK_BITE) && BARK_BITE
++#define BARK_TITLE "BARK BITE"
++#else
++#define BARK_TITLE "BARK EP"
++#endif
++#endif
+ #ifndef APP_NAME
+-#define APP_NAME "BARK EP"
++#define APP_NAME BARK_TITLE
+ #endif
+ #ifndef APP_VER
+ #define APP_VER "dock"
+diff --git a/dock/bark_ep_module.c b/dock/bark_ep_module.c
+index 734ee3d6..e17fca99 100644
+--- a/dock/bark_ep_module.c
++++ b/dock/bark_ep_module.c
+@@ -103,7 +103,11 @@ static void mod_draw(uint32_t full)
+ __attribute__((section(".hb_desc"), used))
+ const hb_module_t hb_module = {
+     .abi = HB_ABI,
++#if defined(BARK_BITE) && BARK_BITE
++    .name = "BARK-BITE",
++#else
+     .name = "BARK-EP",
++#endif
+     .init = mod_init,
+     .release = mod_release,
+     .note = mod_note,
 diff --git a/dock/module.cfg b/dock/module.cfg
-index de90f561..8fc68d3a 100644
+index de90f561..d8766b79 100644
 --- a/dock/module.cfg
 +++ b/dock/module.cfg
 @@ -1,4 +1,4 @@
- name = BARK-EP
+-name = BARK-EP
++name = BARK-BITE
  version = 1
  includes = ../firmware/src ../firmware/gen ../firmware/hal
 -cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -Wno-missing-braces
-+cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -DDRV_SLIM=1 -DREV_SLIM=1 -Wno-missing-braces
++cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -DDRV_SLIM=1 -DREV_SLIM=1 -DBARK_BITE=1 -Wno-missing-braces
+diff --git a/firmware/src/bark-ep.c b/firmware/src/bark-ep.c
+index f8cacd5a..2ec6f0d5 100644
+--- a/firmware/src/bark-ep.c
++++ b/firmware/src/bark-ep.c
+@@ -11,7 +11,16 @@
+  * (Dinghy / SLOOP / Felucca): updates, the USB rescue, USB-MIDI, USB audio, keys, knobs, LEDs, screen, settings.
+  * Rules of the road (no FPU, no libgcc): integers only, no float, no 64-bit division. docs/RULES.md.
+  * tests/host.c runs this file on a computer: the screen as a PNG, the sound as a WAV. */
+-#define APP_NAME "BARK EP"
++#ifndef BARK_TITLE         /* the name on the screen: BARK BITE for Brandon's slim dock build (BARK_BITE) */
++#if defined(BARK_BITE) && BARK_BITE
++#define BARK_TITLE "BARK BITE"
++#else
++#define BARK_TITLE "BARK EP"
++#endif
++#endif
++#ifndef APP_NAME
++#define APP_NAME BARK_TITLE
++#endif
+ #define APP_OUT_SHIFT 8u   /* the codec at full scale: +6 dB on the jack over Dinghy's -6 dBFS ceiling (the look-ahead
+                             * limiter keeps every sample under -2.7 dBFS, so it never clips; 0.8) */
+ #define APP_OUT_WRITTEN 1   /* app_audio writes every sample of out (fx_process's limiter, with "="): platform.c does not
+@@ -2012,7 +2021,7 @@ FR_COLD static int host_state(const char *key, char *v, unsigned n)
+     uint32_t i, c;
+     char t[24];
+     v[0] = 0;
+-    if (!strcmp(key, "header")) { if (set.preset < PR_NALL_UI) preset_name(set.preset, t); else p_strcpy(t, "BARK EP", 8); t[14] = 0; snprintf(v, n, "%s", t); }
++    if (!strcmp(key, "header")) { if (set.preset < PR_NALL_UI) preset_name(set.preset, t); else p_strcpy(t, BARK_TITLE, 12); t[14] = 0; snprintf(v, n, "%s", t); }
+     else if (!strcmp(key, "vcid")) {
+         uint32_t ok = 1u;
+         for (i = 1u; i <= 127u; i++) if (vcurve_map(i) != i) { ok = 0u; break; }
 diff --git a/firmware/src/drive.c b/firmware/src/drive.c
 index a5a364cc..a7c51a21 100644
 --- a/firmware/src/drive.c
@@ -241,3 +310,50 @@ index c9e0ef88..454be256 100644
      if (!rv_running && !(fx_p[FXP_RV_DEPTH] && t)) return 0;
      us = REV_US[a];
      if (t && REV_US[t] > us) us = REV_US[t];
+diff --git a/firmware/src/ui.c b/firmware/src/ui.c
+index 023c2b47..f1c1bd46 100644
+--- a/firmware/src/ui.c
++++ b/firmware/src/ui.c
+@@ -162,7 +162,7 @@ FR_COLD static uint32_t pg_at(uint32_t k, uint32_t *vp)         /* the k-th page
+     *vp = 0;
+     return PG_PERF;
+ }
+-static const char *const PAGE_TITLE[PG_N] = {"PERFORM", "ASSIGN", "BARK EP", "VOICE", "", "COMPRESSOR", "FILTER", "TREM/WAH",
++static const char *const PAGE_TITLE[PG_N] = {"PERFORM", "ASSIGN", BARK_TITLE, "VOICE", "", "COMPRESSOR", "FILTER", "TREM/WAH",
+                                              "PHASER", "CHORUS", "DELAY", "TEMPO", "SCALE", "CHORD", "SEQUENCER",
+                                              "ARPEGGIO", "LFO", "SETUP", "MIDI", "DRIVE", "REVERB", "DISPLAY",
+                                              "REVERB 2", "EQ", "SEQUENCER 2", "DISPLAY 2", "VELOCITY", "KEY OFFSET"};
+@@ -1055,7 +1055,7 @@ FR_COLD static void draw_header(void)
+     int32_t x;
+     uint32_t n = 0;
+     cv_begin(240, HD_H, FC_BG);
+-    if (set.preset < PR_NALL_UI) preset_name(set.preset, nm); else p_strcpy(nm, "BARK EP", 8);
++    if (set.preset < PR_NALL_UI) preset_name(set.preset, nm); else p_strcpy(nm, BARK_TITLE, 12);
+     nm[16] = 0;
+     slot_text(S_BPM, b);
+     batt_icon(230 - 17, 6, FC_LAB, FC_VAL, FC_BG);
+@@ -1844,7 +1844,7 @@ FR_COLD static void draw_footer(void)
+                                                          * (calibration), the audio's time */
+         char t[44];
+         uint32_t n;
+-        p_strcpy(t, "BARK EP ", 8); p_strcpy(t + 8, ui_version(), 14);
++        p_strcpy(t, BARK_TITLE " ", 12); p_strcpy(t + sizeof BARK_TITLE, ui_version(), 14);
+         n = 0; while (t[n]) n++;
+         p_strcpy(t + n, "  BAT ", 6); p_fmt_int(t + n + 6, batt_raw());
+         ft_c(7, t, UI_ACC);
+@@ -1984,9 +1984,13 @@ FR_COLD static void ui_splash_draw_step(uint32_t step, int redraw_text)
+         uint16_t tcol = step < 10u ? C_LINE : step == 11u ? C_WHITE : UI_ACC;
+         uint16_t scol = step < 11u ? C_LINE : step == 11u ? FC_DIM : FC_LAB;
+         cv_begin(240, 64, C_BLACK);
+-        if (big_ok("BARK EP", 236)) ft_big(16, "BARK EP", tcol);
+-        else ft_c(16, "BARK EP", tcol);
++        if (big_ok(BARK_TITLE, 236)) ft_big(16, BARK_TITLE, tcol);
++        else ft_c(16, BARK_TITLE, tcol);
++#if defined(BARK_BITE) && BARK_BITE
++        ft_c(48, "BARK EP BY AARON REICHOW", scol);   /* (the credit: Bark Bite is BARK EP, slimmed) */
++#else
+         ft_c(48, "ELECTRIC PIANO + VIBES + MARIMBA", scol);
++#endif
+         cv_blit(0, 110);
+     }
+ }

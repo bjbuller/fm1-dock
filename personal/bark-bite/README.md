@@ -1,0 +1,15 @@
+# BARK BITE (personal build)
+
+Bark Bite is [BARK EP](https://github.com/areichow/bark-ep) by Aaron Reichow (GPL-3.0), slimmed as an fm1-dock module
+so that it fits in the SMK-37's 288 KiB Area 1 beside BLUETOOTH (44 KiB): 244 KiB or less. All of its sound is
+Aaron's BARK EP; only features were left out.
+
+- Drives kept: FDRV (amp style), KHLON (transparent), TSH8 (mid push). OHCD and BHLUE left out (DRV_SLIM).
+- Reverb: HALL and PLATE kept; INFINITE left out (REV_SLIM). A saved sound on INFINITE plays HALL.
+- Presets moved: OHCD to TSH8 (F11 RESO SWEEP, F28 WURLI SWP, U05 LO-FI); BHLUE to FDRV (F09 70S PHASER,
+  F26 200A PHASE, U06 HARD TREM); U04 DREAM PAD from INFINITE to HALL. A saved sound on OHCD or BHLUE plays FDRV.
+- Name: module BARK-BITE, BARK BITE on the screen (BARK_BITE). It is a module of its own, beside BARK-EP rather than
+  in its place: remove BARK-EP to free its room.
+- Install order: Bark Bite first, then BLUETOOTH, so both land in Area 1.
+
+`build.sh` builds the pinned BARK EP commit as is and with `bark-bite.patch`; CI (`bark-bite.yml`) prints both sizes.
