@@ -1,0 +1,23 @@
+FOMADRUMS's acoustic kit (the data pack FOMAKIT, fomakit.bin): where each recording comes from.
+
+All of them are dedicated to the public domain under CC0 1.0 (../LICENSES/CC0-1.0.txt). CC0 asks for nothing; they
+are credited here because the people who recorded them deserve it. fomakit.py cut, faded, levelled, resampled and
+ADPCM-encoded them; nothing else was changed.
+
+Virtuosity Drums, by Versilian Studios and Karoryfer Samples, performed by Austin McMahon
+on the house kit of Virtuosity Musical Instruments, Boston. https://versilian-studios.com/virtuosity-drums/
+https://github.com/sfzinstruments/virtuosity_drums ("mid" microphones):
+  KICK    Samples/mid/kick/mid_kick_snon_vl3_rr1.flac
+  SNARE   Samples/mid/snare/mid_snare_center_vl28.flac
+  XSTICK  Samples/mid/snare/mid_snare_crossstick_vl12.flac
+  HITOM   Samples/mid/htom/mid_htom_center_vl12.flac
+  LOTOM   Samples/mid/ltom/mid_ltom_center_vl12.flac
+  CHAT    Samples/mid/hh/mid_hh_closed_vl3_rr1.flac
+  OHAT    Samples/mid/hh/mid_hh_open_vl3_rr1.flac
+  RIDE    Samples/mid/ride/mid_ride_ride_vl2_rr1.flac
+  CRASH1  Samples/mid/crash/mid_crash_crash_vl3_rr1.flac
+  CRASH2  Samples/mid/flatride/mid_flatride_crash_vl3.flac
+
+Swirly Drums, by Karoryfer Samples, brushes. https://github.com/sfzinstruments/karoryfer.swirly-drums
+  BRUSH1  Samples/snare_main/snare_hit_vl5_rr1_top.wav + _btm.wav (mixed)
+  BRUSH2  Samples/snare_main/snare_hit_vl12_rr1_top.wav + _btm.wav (mixed)

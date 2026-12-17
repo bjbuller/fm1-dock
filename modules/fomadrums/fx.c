@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* From FOMAJAM (konsumer/fomajam bf21d39), Copyright (C) 2026 David Konsumer: unchanged. */
 /* FOMAJAM's effects, after the delay (engine.c): a reverb and a chorus that tracks send to, then the master
  * filter and the distortion. Integers only: this runs in audio(). */
 #include "groove.h"

@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* The modelled voices (drums.h, its tables): trommelsynthesizer from konsumer/poketrack, zlib licence, Copyright (c) 2026
+ * David Konsumer (LICENSES/Zlib-poketrack.txt). This is an altered version, as its licence asks to say: FOMAJAM's port,
+ * changed for FOMADRUMS. */
 /* FOMADRUMS's drum machines (FOMAJAM's drums.c: its ROM machines, SMP and the synths taken out). Each track plays one
  * machine, and each step plays one of its voices.
  *

@@ -193,15 +193,15 @@ static int nearest_voice(int m, int v) { /* the voice of machine m nearest v tha
 }
 
 static int subpages(void) {
-  return page == PG_GLOBAL ? 3 : page == PG_FX ? 4
+  return page == PG_GLOBAL ? 4 : page == PG_FX ? 4
                              : page == PG_SOUND || page == PG_PATTERN ? 2
                                                                       : 1;
 }
 
 static const char *subpage_name(int i) { /* the tabs on the SOUND, FX and GLOBAL pages */
-  static const char *const DRUM[2] = {"PLAY", "MORE"}, *const GLOBAL[3] = {"TEMPO", "SETUP", "MIDI"},
+  static const char *const DRUM[2] = {"PLAY", "MORE"}, *const GLOBAL[4] = {"TEMPO", "SETUP", "MIDI", "ABOUT"},
                            *const FX[4] = {"SENDS", "SPACE", "MOTION", "MASTER"};
-  return page == PG_GLOBAL ? GLOBAL[i % 3] : page == PG_FX ? FX[i & 3]
+  return page == PG_GLOBAL ? GLOBAL[i & 3] : page == PG_FX ? FX[i & 3]
                                                            : DRUM[i & 1];
 }
 
@@ -212,10 +212,10 @@ static void pick_knobs(int *k) {
   static const uint8_t DRUM_MORE[4] = {P_MACHINE, P_VOICE, P_EXTRA, P_SEND};
   static const uint8_t MIX[4] = {P_LEVEL, P_SEND, P_RSEND, P_MUTE};
   static const uint8_t FX[4][4] = {{P_SEND, P_RSEND, P_CSEND, P_DUCK}, {P_DTIME, P_DFDBK, P_RSIZE, P_RDAMP}, {P_CRATE, P_CDEPTH, P_PUMP, P_NONE}, {P_FILTER, P_RESO, P_DRIVE, P_DTYPE}};
-  static const uint8_t GLOBAL[3][4] = {{P_BPM, P_SWING, P_LENGTH, P_THEME}, {P_CLOCK, P_CCOUT, P_NONE, P_NONE}, {P_SYNC, P_SELCH, P_RXCH, P_NONE}};
+  static const uint8_t GLOBAL[4][4] = {{P_BPM, P_SWING, P_LENGTH, P_THEME}, {P_CLOCK, P_CCOUT, P_NONE, P_NONE}, {P_SYNC, P_SELCH, P_RXCH, P_NONE}, {P_NONE, P_NONE, P_NONE, P_NONE}};
   const uint8_t *src = page == PG_MIX || page >= PG_SCOPE ? MIX
                        : page == PG_FX                    ? FX[sub & 3]
-                       : page == PG_GLOBAL                ? GLOBAL[sub % 3]
+                       : page == PG_GLOBAL                ? GLOBAL[sub & 3]
                        : page == PG_PATTERN               ? (sub ? DRUM_LOCK : DRUM_STEP)
                                                           : (sub ? DRUM_MORE : DRUM_PLAY);
   for (int i = 0; i < 4; i++) {
@@ -972,9 +972,26 @@ static void draw_cpu(void) { /* how much of the time the sound takes (on the FM-
   text(120, 46, p, cpu_peak > 85 ? RGB(255, 60, 60) : th->dim, FONT_SMALL);
 }
 
+/* GLOBAL's ABOUT: who made what this is built from (README.md, "Credits", has all of it) */
+static void draw_about(void) {
+  static const char *const WHO[8][2] = {
+      {"FOMADRUMS", "WITH THANKS TO"}, {"FOMAJAM", "DAVID KONSUMER"}, {"HORTATOR", "DEADACTIVE"},
+      {"FELUCCA", "LEO KUROSHITA"}, {"PLAITS", "EMILIE GILLET"}, {"KIT", "VERSILIAN+KARORYFER"},
+      {"FONT", "TERMINUS, D.ZHEKOV"}, {"DOCK", "JOAKIM ERIKSSON"}};
+  for (int i = 0; i < 8; i++) {
+    text(6, 28 + i * 16, WHO[i][0], i ? th->dim : th->accent, FONT_SMALL);
+    text(86, 28 + i * 16, WHO[i][1], i ? th->text : th->dim, FONT_SMALL);
+  }
+}
+
 static void draw_global(void) {
   char s[16];
   rect(0, BODY_Y, SCREEN_W, BODY_H, th->bg);
+  if (sub == 3) {
+    draw_about();
+    draw_tabs();
+    return;
+  }
   tempo_text(s);
   text(8, 30, s, th->accent, FONT_BIG);
   text(8 + text_width(s, FONT_BIG) + 6, 46, song.sync ? "BPM EXT" : "BPM", th->dim, FONT_SMALL);
@@ -1934,7 +1951,7 @@ void loop(void) {
     draw_transport();
   }
   static uint32_t cpu_at;
-  if (page == PG_GLOBAL && now - cpu_at > 500) {
+  if (page == PG_GLOBAL && sub != 3 && now - cpu_at > 500) {
     cpu_at = now;
     draw_cpu();
   }

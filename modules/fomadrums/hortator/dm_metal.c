@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * Drum machine fork: 2026 DEADACTIVE */
+/* Changed for FOMADRUMS: the vg_metal_* voice-group calls taken out, metal_src simplified to the one source it uses. */
 /* The TR-808 metal source: six square waves (205.3 .. 800 Hz), made once per block for every hat and cymbal
  * voice; each model shapes it with its own band-passes and envelopes. The cowbell has its own two (tuned). */
 static uint32_t dblock;                              /* blocks rendered (drum_core.c drum_block_begin) */

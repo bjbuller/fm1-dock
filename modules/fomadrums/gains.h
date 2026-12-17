@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* From FOMAJAM (konsumer/fomajam bf21d39), Copyright (C) 2026 David Konsumer: unchanged. */
 /* made by test/render.c --calibrate: do not edit. Each modeled voice's gain, Q15, so that at the
  * default knobs it peaks at TARGET (drums.h) */
 #ifndef GAINS_H

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* From FOMAJAM (konsumer/fomajam bf21d39), Copyright (C) 2026 David Konsumer: unchanged. */
 /* made by tools/tables.py: do not edit */
 #ifndef TABLES_H
 #define TABLES_H

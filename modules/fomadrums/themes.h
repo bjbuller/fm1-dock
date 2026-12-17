@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* From FOMAJAM (konsumer/fomajam bf21d39), Copyright (C) 2026 David Konsumer; changed for FOMADRUMS: 9 track colours kept for its 8 tracks. */
 /* FOMAJAM's color themes: one for each FM-1 color that stores list (black, grey, blue, green, dark green,
  * purple, red, orange; owners also mention teal), plus two extras. A theme added here appears on the GLOBAL page.
  *
