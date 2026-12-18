@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Brandon's empty SMK-37 Elite fm1-dock package from upstream main (personal/empty-elite), built by zvenson/fm1-build.
+name: empty-elite
+on:
+  push:
+    paths: ["personal/empty-elite/**", ".github/workflows/empty-elite.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: sh personal/empty-elite/build.sh
+      packages: build/fm1-dock*.fwsc
