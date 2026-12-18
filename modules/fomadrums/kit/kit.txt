@@ -6,10 +6,10 @@ KICK@BD   0.60 mid_kick_snon_vl3_rr1.wav            16000
 SNARE@SD  0.45 mid_snare_center_vl28.wav            22050
 XSTICK@RS 0.25 mid_snare_crossstick_vl12.wav        22050
 HITOM@HT  0.60 mid_htom_center_vl12.wav             16000
-LOTOM@LT  0.80 mid_ltom_center_vl12.wav             16000
+LOTOM@LT  0.51 mid_ltom_center_vl12.wav             16000
 CHAT@CH   0.18 mid_hh_closed_vl3_rr1.wav            22050
-OHAT@OH   0.90 mid_hh_open_vl3_rr1.wav              22050
-RIDE@RD   1.10 mid_ride_ride_vl2_rr1.wav            22050
-CRASH1@CY 1.30 mid_crash_crash_vl3_rr1.wav          22050
+OHAT@OH   0.74 mid_hh_open_vl3_rr1.wav              22050
+RIDE@RD   0.83 mid_ride_ride_vl2_rr1.wav            22050
+CRASH1@CY 0.92 mid_crash_crash_vl3_rr1.wav          22050
 BRUSH1@CP 0.35 snare_hit_vl5_rr1_top.wav+snare_hit_vl5_rr1_btm.wav    22050 -7
-BRUSH2@SD2 0.50 snare_hit_vl12_rr1_top.wav+snare_hit_vl12_rr1_btm.wav  22050
+BRUSH2@SD2 0.37 snare_hit_vl12_rr1_top.wav+snare_hit_vl12_rr1_btm.wav  22050
