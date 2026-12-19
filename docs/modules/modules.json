@@ -295,8 +295,8 @@
  "b3": {
   "hub": "b3organ",
   "file": "b3.dock",
-  "version": "0.7.4",
-  "source": "modules/b3: R-Jeb/setBfree-fm1 ec1dc71 (B3 ORGAN 0.7.4; modules/b3/take.py), fm1-dock",
+  "version": "0.8.0",
+  "source": "modules/b3: R-Jeb/setBfree-fm1 5c54064 (B3 ORGAN 0.8; modules/b3/take.py), fm1-dock",
   "by": "R-Jeb",
   "songs": "",
   "title": "B3 ORGAN",
