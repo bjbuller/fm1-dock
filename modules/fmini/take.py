@@ -18,7 +18,7 @@ The tables the engine and dsp.c read are made here, by the formulas of Felucca-E
 (SINE, PITCH_OCT / pitch_inc, SVF_G, TANH_Q15) and FMini-1's tools/gen_tables.py (ENV_LIN, ENV_EXP, LFO_INC,
 LEVEL_Q12, TIME_MS_X10): FS 44100, CTL 32, as both build them; the per-sample ones (SINE, TANH_Q15) in RAM.
 Run it again on a new FMini-1:
-    modules/fmini/take.py ~/src/fmini-1 ~/src/Felucca-Engines     (FMini-1 74375d3, v2.5.13; Felucca-Engines c46e008)"""
+    modules/fmini/take.py ~/src/fmini-1 ~/src/Felucca-Engines     (FMini-1 193f47f, v2.6.8; Felucca-Engines c46e008)"""
 import math
 import shutil
 import sys
@@ -43,7 +43,7 @@ def sub(name, old, new, count=1):
     (out / name).write_text(t.replace(old, new))
 
 
-# FMini-1's effects (Felucca's fx.c as FMini-1 2.2.0 builds it, Leo Kuroshita, GPL-3.0): three runs of its lines, unchanged but for its
+# FMini-1's effects (Felucca's fx.c as FMini-1 builds it, Leo Kuroshita, GPL-3.0): three runs of its lines, unchanged but for its
 # .pool sections (the firmware's second RAM region: a module's RAM is one), as fx_taken.c. Taken: the buses' buffers and state, the DIST
 # (SOFT, TUBE), the tempo's note values, the delay's TIME, the five reverbs (ROOM, HALL, PLATE, SPRING, CLOUD), the chorus (STEREO, JUNO,
 # MULTI), the delay (ANALOG DIGITAL TAPE P-PONG MULTI SLAP REVERSE A-SYNC), fx_buses and rev_side_mix. Not taken: the master (limiter,
@@ -58,13 +58,21 @@ def run(first, last, a, b):
     return fx[first - 1:last]
 
 
-body = (run(1, 183, "/* SPDX-License-Identifier: GPL-3.0-only", "}")
-        + ["", "/* (fm1-dock, take.py: fx.c's master, lines 185 .. 285, not taken) */", ""]
-        + run(286, 297, "static const uint8_t DIV_DEN[6]", "}")
+# the runs found by their first lines (fx.c's line numbers move from release to release)
+def at(head):
+    i = [k for k, s in enumerate(fx) if s.startswith(head)]
+    assert len(i) == 1, (head, i)
+    return i[0] + 1                             # (1-based, as run's)
+
+
+M, D, P, T, I = (at("/* master: peak limiter"), at("static const uint8_t DIV_DEN[6]"), at('#include "perform.c"'),
+                 at("/* the delay's TIME (params.c N_DTIME)"), at("/* INSERT (1.5"))
+assert M < D < P < T < I, (M, D, P, T, I)
+body = (run(1, M - 2, "/* SPDX-License-Identifier: GPL-3.0-only", "}")
+        + ["", f"/* (fm1-dock, take.py: fx.c's master, lines {M} .. {D - 1}, not taken) */", ""]
+        + run(D, P - 2, "static const uint8_t DIV_DEN[6]", "}")
         + ["", "/* (fm1-dock, take.py: fx.c's #include of perform.c and click.c not taken) */", ""]
-        + run(302, 1292, "/* the delay's TIME (params.c N_DTIME)", "}"))
-assert fx[184].startswith("/* master: peak limiter") and fx[298].startswith('#include "perform.c"')
-assert fx[1293].startswith("/* INSERT (1.5")
+        + run(T, I - 2, "/* the delay's TIME (params.c N_DTIME)", "}"))
 t = "\n".join(body) + "\n"
 assert t.count(' __attribute__((section(".pool")))') == 7, t.count(' __attribute__((section(".pool")))')
 t = t.replace(' __attribute__((section(".pool")))', "")
