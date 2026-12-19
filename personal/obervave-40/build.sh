@@ -13,3 +13,4 @@ echo "OBV-B64-BEGIN"; base64 -w 0 "$f"; echo; echo "OBV-B64-END"
 echo "== default package, SMK-37 Elite"; ./build.sh --board smk37 --model elite --no-package 2>&1 | tail -15 || echo "PACKAGE-ELITE FAILED"
 echo "== default package, FM-1"; ./build.sh --no-package 2>&1 | tail -15 || echo "PACKAGE-FM1 FAILED"
 cp build/modules/obervave.dock build/obervave/obervave-4.0-test.dock
+echo '== CPU in fm1-emu'; sh personal/obervave-40/emu.sh
