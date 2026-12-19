@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# B3 ORGAN 0.8 test build on Brandon's fork (personal/b3-08): JieLi's toolchain via zvenson/fm1-build.
+name: b3-08
+on:
+  push:
+    paths: ["personal/b3-08/**", "modules/b3/**", ".github/workflows/b3-08.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      sdk: false
+      build: sh personal/b3-08/build.sh
+      packages: build/b3/*.dock
