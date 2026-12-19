@@ -51,6 +51,8 @@ static volatile uint8_t fx_bypass;              /* tests: skip the reverb and th
 static uint32_t wph[NW];                        /* tonewheel phases: they turn all the time, as on the organ */
 #define SWELL_MIN 13u                           /* the swell pedal closed (0) still plays about 10 % (-20 dB), as a B3's and the SK1's do
                                                    (setBfree goes down to silence); 127 is full as ever */
+static volatile uint8_t swell_min = SWELL_MIN;  /* the swell's floor, 0..127 of full (NRPN 3/4, SysEx 08): SWELL_MIN as a B3, 0 silence as setBfree;
+                                                   saved with the settings */
 static int32_t wcur[NW], wtgt[NW];              /* level of each wheel on the direct bus (setBfree's swell bus), Q10 (1024 = one drawbar at 8) */
 static int32_t wcurv[NW], wtgtv[NW];            /* and on the vibrato bus: what goes through the scanner */
 static int32_t wpc[NW], wpt[NW];                /* the percussion's share of it before the high-pass (Q10), now and next: its attack is differentiated too */
@@ -396,7 +398,8 @@ static void app_audio(int32_t *out, uint32_t n)
     uint32_t k, d, w, e, i, nk = 0, nku = 0, act = 0, vany = 0, t0 = fm1_ticks(), t1, t2, t3, t4;
     int32_t pa = 0, kd;
     uint32_t dm = P.drv, od = P.od, les = P.les, vm, spk = 0, scl = 0, opk = 0;
-    int32_t gsw = (int32_t)((1229u * (SWELL_MIN + ((127u - SWELL_MIN) * P.swell) / 127u)) / 127u);   /* swell 0 still sounds: SWELL_MIN */
+    uint32_t smin = swell_min;
+    int32_t gsw = (int32_t)((1229u * (smin + ((127u - smin) * P.swell) / 127u)) / 127u);   /* swell 0 still sounds: swell_min (0: silence) */
     int32_t *tu = P.vup ? wtgtv : wtgt, *tl = P.vlo ? wtgtv : wtgt;   /* the manuals reach the scanner or not (pedals and percussion never do) */
     if (P.perc && !P.soft) gsw = (gsw * PERC_NORMAL_Q15) >> 15;
     gsw = (gsw * ORGAN_LEVEL) >> 15;
@@ -725,6 +728,7 @@ static void organ_cc_ch(uint32_t ch, uint32_t cc, uint32_t v)   /* ch 0..15: the
         if (nrpn >= (3u << 7) && nrpn < (3u << 7) + TON_NP) ton_set(nrpn - (3u << 7), nrpn_msb << 7 | v);   /* 3/0..1: tuning, key click */
         if (nrpn == (3u << 7) + 2u && nrpn_msb * 128u + v < ORG_TYPES) org_type = (uint8_t)(nrpn_msb * 128u + v);   /* 3/2: the organ type */
         if (nrpn == (3u << 7) + 3u && nrpn_msb * 128u + v <= 200u) leak_q = (uint16_t)(((nrpn_msb * 128u + v) * 41u + 16u) >> 5);   /* 3/3: the leakage in % (0..200) */
+        if (nrpn == (3u << 7) + 4u && nrpn_msb * 128u + v <= 127u) swell_min = (uint8_t)(nrpn_msb * 128u + v);   /* 3/4: the swell's floor (13 B3, 0 silence) */
         break;
     case 120: case 123: mk_lo = mk_hi = ml_lo = ml_hi = mp_k = 0; break;   /* all sound / notes off (MIDI's notes; the panel's stay) */
     default: break;

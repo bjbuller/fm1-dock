@@ -187,6 +187,20 @@ sub('''#if !BOARD_SMK37                                /* (the SMK's keys have n
 ''')
 sub("#if !BOARD_SMK37\n        fm1_led_key(BTN_FX, screen == 0", "        if (!b3_smk) {\n        fm1_led_key(BTN_FX, screen == 0")
 sub("        fm1_led_key(BTN_REC, P.keys != 0);\n#endif\n", "        fm1_led_key(BTN_REC, P.keys != 0);\n        }\n")
+# the GLO menu (B3 ORGAN 0.8.x: VOICE, EXP PEDAL): GLOBE and < > on the SMK-37, GLO on the FM-1
+sub("""#if BOARD_SMK37
+#define GM_BTN SMK_B_GLOBE                      /* the GLO menu: GLOBE; < > set its row too */
+#define GM_LR (1u << BTN_LEFT | 1u << BTN_RIGHT)
+#define GM_R (1u << BTN_RIGHT)
+#else
+#define GM_BTN BTN_GLO
+#define GM_LR 0u
+#define GM_R 0u
+#endif
+""", """#define GM_BTN (b3_smk ? SMK_B_GLOBE : BTN_GLO)   /* the GLO menu: GLOBE (SMK-37; < > set its row too), GLO (FM-1) */
+#define GM_LR (b3_smk ? (1u << BTN_LEFT | 1u << BTN_RIGHT) : 0u)
+#define GM_R (b3_smk ? (1u << BTN_RIGHT) : 0u)
+""")
 # the SMK's functions are now always compiled; their calls are the ones guarded above. b3_platform.inc no longer
 # defines BOARD_SMK37, so any use of it left in the output (#if, #if !, #elif, #ifdef, a ?: ...) would quietly read as 0
 # and run the FM-1's branch on an SMK-37: there must be none
