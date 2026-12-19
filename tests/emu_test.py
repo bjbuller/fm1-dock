@@ -302,8 +302,8 @@ def fmini_cases():
           peak(s, 1.9, 2.7) > 1000 and peak(s, 3.9, 4.1) < peak(s, 1.9, 2.7) // 20 and " 0 overruns" in log,
           f"FMINI-1 plays MINI LEAD on a key and stops; worst {worst} % of a block")
 
-    # SINE SOLO (F005: a triangle at 8', LEGATO, GLIDE on) by program change: E4 held, then A3 legato (FMini-1's
-    # LOW note priority: the lower key wins): the pitch glides from 330 Hz down to 220 Hz on one contour (no gap); A3
+    # SINE SOLO (F005: a triangle at 8', LEGATO, GLIDE on) by program change: E4 held, then A3 legato (LAST and LOW
+    # alike: A3 is both the newest and the lower key): the pitch glides from 330 Hz down to 220 Hz on one contour (no gap); A3
     # let go: back to E4, still held
     m = (pick("FMINI-1") + ",1300:mc004,1500:m904064,2400:m903964,3600:m803900,4600:m804000")
     s, log = run("fmini_glide", m, 5000)

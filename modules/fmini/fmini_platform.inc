@@ -57,7 +57,7 @@ enum {                                          /* the song's settings fx.c read
 static struct { uint32_t sel; int16_t g[G_N]; } song = {0, {120, 0, 0, 65, 60, 70, 90, 1, 90, 67, 60, 40, 0, 0, 64, 64}};
 static const int16_t G_MAX[G_N] = {240, 1, 7, 127, 120, 127, 127, 4, 127, 127, 127, 127, 2, 1, 127, 127};
 static int32_t glo_tune_c;                      /* (FMini-1's GLO TUNING, cents: A 440 here) */
-static uint8_t glo_note_prio = 1;               /* NOTE PRIORITY: 0 LAST, 1 LOW (FMini-1's default), 2 HIGH */
+static uint8_t glo_note_prio = 0;               /* NOTE PRIORITY: 0 LAST (FMini-1's default since 2.6.3), 1 LOW, 2 HIGH */
 #define fm1_ms (H->ms())
 
 #include "fmini/eng_fmini.c"

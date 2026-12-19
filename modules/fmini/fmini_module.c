@@ -1075,7 +1075,7 @@ static int init(const hb_host_t *h)
     if (!H->load(&rec, sizeof rec) && rec.magic == REC_MAGIC) {
         cur = rec.cur < npatches() ? rec.cur : 0;
         page = rec.page < NPAGES ? rec.page : 0;
-        glo_note_prio = rec.prio < 3u ? rec.prio : 1u;
+        glo_note_prio = rec.prio < 3u ? rec.prio : 0u;
         patch_select(cur);
         if (rec.edited) {                       /* the sound as it was left */
             snd = rec.snd;
