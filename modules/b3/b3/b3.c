@@ -395,6 +395,7 @@ static uint32_t state_key(int32_t oct, uint32_t *status)   /* what is worth savi
     for (i = 0; i < LES_NP; i++) dbk = dbk * 31u + les_p[i];
     for (i = 0; i < TON_NP; i++) dbk = dbk * 31u + ton_p[i];
     for (i = 0; i < EQ_NP; i++) dbk = dbk * 31u + eq_p[i];
+    dbk = (dbk * 3u + org_type) * 257u + leak_q;
     *status = k;
     return (k ^ dbk * 2654435761u) + (uint32_t)(oct + 2);
 }
@@ -469,6 +470,15 @@ static void ed_sysex(const uint8_t *p, uint32_t n)   /* p: the bytes between F0 
     slot = n > 4u ? p[4] : 0;
     switch (p[3]) {
     case 0x01: ed_state(); break;                                       /* 01: send the state */
+    case 0x08: {                                                        /* 08 [type]: the organ type (0 Default, 1 "Vintage B3"); answered as 48 type */
+        uint8_t d8[2];
+        if (n >= 5u && p[4] < ORG_TYPES) org_type = p[4];
+        if (n >= 6u && p[5] <= 100u) leak_q = (uint16_t)(p[5] * 2u * 41u + 16u) >> 5;   /* [leakage / 2 in %, 0..100 = 0..200 %] */
+        d8[0] = org_type;
+        d8[1] = (uint8_t)(((uint32_t)leak_q * 25u + 16u) >> 5) ;   /* back to % / 2 */
+        ed_send(0x48, d8, 2);
+        break;
+    }
     case 0x02: for (k = UP_FIRST; k < UP_FIRST + UP_N; k++) ed_slot(k); break;   /* 02: send the user's programs */
     case 0x05:                                                          /* 05 slot: send all of it (a backup): 45 slot used + UP_BYTES */
         if (slot >= UP_FIRST && slot < UP_FIRST + UP_N) {
@@ -782,6 +792,9 @@ static void app_init(void)                      /* fm1-dock: app_main up to its 
         P.pgm = set.pgm; P.rev = set.rev; P.keys = set.keys; P.chr = set.chr; oct = set.oct;
         for (i = 0; i < LES_NP; i++) les_set(i, set.lesp[2 * i] | (uint32_t)set.lesp[2 * i + 1] << 8);
         for (i = 0; i < TON_NP; i++) ton_set(i, set.tonp[2 * i] | (uint32_t)set.tonp[2 * i + 1] << 8);
+        if ((set.eqc[59] & 0xF0u) == 0xA0u && (set.eqc[59] & 15u) < ORG_TYPES) org_type = set.eqc[59] & 15u;   /* the organ type: eqc's last byte, 0xA0 | type */
+        if (set.eqc[57] == 0xA5u && set.eqc[58] <= 100u) leak_q = (uint16_t)(set.eqc[58] * 2u * 41u + 16u) >> 5;   /* the leakage: eqc[58] = % / 2, valid with the 0xA5 mark; without, the type's own (a build before it had type 1 without leakage) */
+        else leak_q = org_type ? 0u : 128u;
         if (set.eqp[0] | set.eqp[1]) {          /* an equalizer saved (gain index 0 with frequency 0 is never one) */
             uint16_t ep[EQ_NP];
             for (i = 0; i < EQ_NP; i++) ep[i] = (uint16_t)(set.eqp[2 * i] | set.eqp[2 * i + 1] << 8);
@@ -1009,6 +1022,8 @@ static void app_loop(void)                      /* fm1-dock: a pass of app_main'
             for (i = 0; i < LES_NP; i++) { set.lesp[2 * i] = (uint8_t)les_p[i]; set.lesp[2 * i + 1] = (uint8_t)(les_p[i] >> 8); }
             for (i = 0; i < TON_NP; i++) { set.tonp[2 * i] = (uint8_t)ton_p[i]; set.tonp[2 * i + 1] = (uint8_t)(ton_p[i] >> 8); }
             for (i = 0; i < EQ_NP; i++) { set.eqp[2 * i] = (uint8_t)eq_p[i]; set.eqp[2 * i + 1] = (uint8_t)(eq_p[i] >> 8); }
+            set.eqc[59] = (uint8_t)(0xA0u | org_type);
+            set.eqc[57] = 0xA5u; set.eqc[58] = (uint8_t)(((uint32_t)leak_q * 25u + 16u) >> 5);
             settings_save(&set, sizeof set);
             saved_key = last_key;
             dirty = 0;
