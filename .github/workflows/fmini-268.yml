@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# FMINI-1 2.6.8 test build on Brandon's fork (personal/fmini-268): JieLi's toolchain via zvenson/fm1-build.
+name: fmini-268
+on:
+  push:
+    paths: ["personal/fmini-268/**", "modules/fmini/**", ".github/workflows/fmini-268.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      sdk: false
+      build: sh personal/fmini-268/build.sh
+      packages: build/fmini/*.dock
