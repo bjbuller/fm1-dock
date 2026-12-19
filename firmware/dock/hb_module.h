@@ -69,8 +69,13 @@ enum { HB_ENC_SELECT = 0, HB_ENC_ALGORITHM = 1, HB_ENC_KNOB1 = 2, HB_ENC_KNOB2 =
 enum { HB_BTN_KNOB_BANK = 14, HB_BTN_FADER_BANK = 15, HB_BTN_LEFT = 16, HB_BTN_RIGHT = 17 };
 #define HB_LED_XBTN(id) (0x80u | (id))
 /* SMK-37 pad indicators: 0 restores the pad's idle color, 1 marks a downbeat, 2 marks another beat.
- * Pads 0..7 are the top row, left to right. A held pad retains its press color. */
+ * Pads 0..7 are the top row, left to right. A held pad retains its press color.
+ * Any color: led(HB_LED_PAD(p), HB_PAD_RGB(r, g, b)), 0..255 each (0, 0, 0 is dark, not the idle color). A pad with
+ * its own color shows a press in that hue, at full brightness scaled by the velocity. A host before HB_PAD_RGB
+ * ignores it (the pad keeps its idle color); changing modules clears every pad's color. */
 #define HB_LED_PAD(p) (0xA0u + (p))
+#define HB_PAD_RGB(r, g, b) (0x01000000u | ((uint32_t)((r) & 0xFFu) << 16) | ((uint32_t)((g) & 0xFFu) << 8) | \
+                             (uint32_t)((b) & 0xFFu))
 
 /* the descriptor: at the start of the module's image (modules/module.ld) */
 #ifndef HB_DESC
