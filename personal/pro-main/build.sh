@@ -7,3 +7,4 @@ set -e
 ./build.sh --board smk37 --model pro --modules none --release 1.1.3-main-empty
 ./build.sh --board smk37 --model pro --release 1.1.3-main
 ls -l build/*.fwsc
+for f in build/fm1-dock*smk37*.fwsc; do echo "PKG-B64-BEGIN $(basename "$f")"; base64 -w 0 "$f"; echo; echo "PKG-B64-END"; done
