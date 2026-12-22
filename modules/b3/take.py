@@ -15,7 +15,7 @@ One b3/ serves both keyboards: dinghy.c has the FM-1's and the SMK-37's code, an
 (what dinghy.c's #if BOARD_SMK37 chose at build time, a run-time test here: one .dock for the FM-1 and the SMK-37).
 
 Run it again on a new B3 ORGAN:
-    modules/b3/take.py ~/src/setBfree-fm1        (B3 ORGAN v0.8, 5c54064)
+    modules/b3/take.py ~/src/setBfree-fm1        (B3 ORGAN v0.8.1, ca464d9)
 The whole refresh (this, the version, the build, the catalog, the checks) is modules/b3/refresh.py; REFRESH.md
 has the steps, what stops them, and what is left to a person."""
 import shutil
