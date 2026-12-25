@@ -71,8 +71,8 @@ enum { HB_BTN_KNOB_BANK = 14, HB_BTN_FADER_BANK = 15, HB_BTN_LEFT = 16, HB_BTN_R
 /* SMK-37 pad indicators: 0 restores the pad's idle color, 1 marks a downbeat, 2 marks another beat.
  * Pads 0..7 are the top row, left to right. A held pad retains its press color.
  * Any color: led(HB_LED_PAD(p), HB_PAD_RGB(r, g, b)), 0..255 each (0, 0, 0 is dark, not the idle color). A pad with
- * its own color shows a press in that hue, at full brightness scaled by the velocity. A host before HB_PAD_RGB
- * ignores it (the pad keeps its idle color); changing modules clears every pad's color. */
+ * its own color shows a press in that hue, at full brightness scaled by the velocity. hb_pad_rgb(h) says the host
+ * has it; one before HB_PAD_RGB ignores the value (the pad keeps its idle color). Changing modules clears the colors. */
 #define HB_LED_PAD(p) (0xA0u + (p))
 #define HB_PAD_RGB(r, g, b) (0x01000000u | ((uint32_t)((r) & 0xFFu) << 16) | ((uint32_t)((g) & 0xFFu) << 8) | \
                              (uint32_t)((b) & 0xFFu))
@@ -196,10 +196,14 @@ typedef struct hb_host {
      * module keeps; "" none), for whoever shows or follows it (FM-1 Big Screen shows it, and its Rich sound plays the
      * closest instrument); called when it changes (a module checks size first) */
     void (*sound_name)(const char *s);
+    /* 1: an SMK-37 host whose pads take any color, led(HB_LED_PAD(p), HB_PAD_RGB(r, g, b)); 0 (or an older host,
+     * which ends before it): 0, 1 and 2 only. A module checks hb_pad_rgb(h) and keeps its 0/1/2 lights without it */
+    uint32_t pad_rgb;
 } hb_host_t;
 enum { HB_BOARD_FM1 = 0, HB_BOARD_SMK37 = 1 };
 /* the host has field f of hb_host_t (an older one ends before it) */
 #define HB_HOST_HAS(h, f) ((h)->size >= (uint32_t)(__builtin_offsetof(hb_host_t, f) + sizeof (h)->f))
+static inline int hb_pad_rgb(const hb_host_t *h) { return HB_HOST_HAS(h, pad_rgb) && h->pad_rgb; }
 /* the note a panel module's key 0 plays now, told to the host (an older one has no use for it): from draw(), every
  * pass, so an SMK-37's outer keys follow the module's own OCT buttons at once */
 static inline void hb_key0(const hb_host_t *h, int32_t note)

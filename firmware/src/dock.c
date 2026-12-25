@@ -1435,6 +1435,7 @@ static const hb_host_t HOST = {
     h_led, h_rand, mod_load, mod_save, h_midi_send, h_master, h_blit, h_text_w, h_bank_load, h_bank_save,
     h_sense_keys, h_key_sense, sense_cfg_set, h_bank_load_n, h_bank_save_n, h_bank_free, h_c1_run, h_c1_wait,
     BOARD_SMK37 ? HB_BOARD_SMK37 : HB_BOARD_FM1, h_key_base, h_pack_find, h_key_note, h_play_entry, h_key_ch, h_sound_name,
+    BOARD_SMK37,
 };
 
 /* ---- the sound: the module renders (and the EQ filters), the host measures */

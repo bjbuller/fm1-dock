@@ -93,7 +93,8 @@ static void draw(uint32_t full)
         uint32_t p;
         H->fill(0, HB_TOP, 240, 240 - HB_TOP, 0);
         H->text(0, 40, 240, 0, "PAD COLOR TEST", HB_RGB(90, 90, 90), 1);
-        H->text(0, 214, 240, 0, "SELECT: page   K2: brightness", HB_RGB(90, 90, 90), 1);
+        H->text(0, 214, 240, 0, hb_pad_rgb(H) ? "SELECT: page   K2: brightness" : "this host has no HB_PAD_RGB",
+                hb_pad_rgb(H) ? HB_RGB(90, 90, 90) : HB_RGB(255, 80, 80), 1);
         drawn_page = drawn_bright = ~0u;
         for (p = 0; p < 16u; p++) lit[p] = 0;  /* (the host may have cleared them) */
     }
