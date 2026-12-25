@@ -10,12 +10,12 @@
 <meta name="theme-color" content="#f7f5fb" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="fm1-dock: one FM-1 firmware, many synths">
-<meta property="og:description" content="Install once, then add the synths you want: CS-1, Scintilla and OberVave come with it, FM-1 SID, AMB-1 and FoMni go in with one click. Hold HOME to switch. For the M-VAVE FM-1 and SMK-37.">
+<meta property="og:description" content="One firmware for the M-VAVE FM-1 and SMK-37: CS-1, Scintilla and OberVave built in, 35 synths in all a click away, bands like ORRERY and KLINGKLANG, eight effects. Hold HOME to switch, or try any of them in the browser first.">
 <meta property="og:url" content="https://joakimeriksson.github.io/fm1-dock/">
-<meta property="og:image" content="https://joakimeriksson.github.io/fm1-dock/media/social.png">
+<meta property="og:image" content="https://joakimeriksson.github.io/fm1-dock/media/social-2.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="fm1-dock: a real FM-1 with the screens of FM-1 SID, CS-1 and Scintilla above it">
+<meta property="og:image:alt" content="fm1-dock: one firmware, many synths, for the M-VAVE FM-1 and SMK-37; the screens of FM-1 SID, CS-1, ARTIHIVE, VECTOR37, ORRERY, ATEK303, PROPHET and B3 ORGAN">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,7 +51,7 @@
     <ul class="glance" aria-label="fm1-dock 1.1 at a glance">
       <li><a href="#modules"><b>30</b><span>synths to add, one click each</span></a></li>
       <li><a href="effects.html"><b>8</b><span>effects to listen to, under any synth</span></a></li>
-      <li><a href="#new"><b>472 KiB</b><span>room for add-ons on an FM-1 (744 with the Empty dock)</span></a></li>
+      <li><a href="#new"><b>460 KiB</b><span>room for add-ons on an FM-1 (780 with the Empty dock)</span></a></li>
     </ul>
   </div>
 
@@ -98,7 +98,7 @@
         <div class="dev-row"><button type="button" class="btn" id="dev-connect">Connect over USB</button></div>
         <div class="dev-info" id="dev-info" aria-live="polite"></div>
         <p class="hint">Chrome or Edge on a computer or an Android phone. iPhone and iPad have no WebMIDI. A charge-only cable
-          shows no device; close other tabs and programs that use the FM-1's MIDI.</p>
+          shows no device; close other tabs and programs that use the FM-1's MIDI. Not found? <a href="#help">What to try</a>.</p>
       </li>
       <li class="step">
         <h3><span class="n">2</span> Install fm1-dock <span class="pill acc" id="rel-ver" hidden></span></h3>
@@ -116,8 +116,44 @@
         <p class="hint more-help">Bluetooth or TRS MIDI not working? <a href="midi.html">Test MIDI</a> plays the FM-1 over USB or Bluetooth,
           shows what it sends and checks its TRS jack.</p>
       </li>
+      <li class="step" id="leave">
+        <h3><span class="n">4</span> Back to the official firmware</h3>
+        <p class="dim">M-VAVE's firmware, or any other from the Firmware Hub, goes on with the
+          <a href="https://thefirmwarehub.com">Hub</a> or M-Upgrade. fm1-dock refuses every install over its add-ons, to keep
+          them safe, so take them out here first; the official firmware does not keep them anyway.</p>
+        <div class="leave-act" id="leave-act" aria-live="polite"></div>
+        <p class="hint">The Hub says <i>bad request f2000000</i>, M-Upgrade <i>Firmware request out of bounds</i>, the FM-1
+          <i>ADD-ONS WHERE IT GOES</i>? That is this refusal: nothing was written. M-VAVE's firmware may write all of the room
+          below the add-on area, so any add-on there is in its way, even after you installed Standard over the Empty dock.
+          Remove the add-ons, then install again.</p>
+      </li>
     </ol>
   </aside>
+</section>
+
+<section id="help" aria-labelledby="help-h">
+  <h2 id="help-h">When the page cannot reach the device</h2>
+  <p class="sub">Nothing here writes to the FM-1 or SMK-37 until you press a button and say yes. Try these in order.</p>
+  <div class="features help-grid">
+    <div class="feat"><h3>1 · The cable</h3><p>A USB data cable, straight into the computer: no hub, no charge-only cable (it
+      powers the unit but carries no data). Switch the unit on, try another USB port, then reload this page.</p></div>
+    <div class="feat"><h3>2 · The browser</h3><p>Chrome or Edge on a computer, or Chrome on Android. Safari and every browser on
+      an iPhone or iPad have no WebMIDI. Other browsers may lack it or block it: use Chrome or Edge.</p></div>
+    <div class="feat"><h3>3 · MIDI permission</h3><p>The page asks to use MIDI devices, with SysEx. Blocked it once? Click the icon
+      left of the address bar, Site settings, MIDI devices: Allow. Reload the page and press Connect again.</p></div>
+    <div class="feat"><h3>4 · One program at a time</h3><p>Close the Firmware Hub's tab, M-Upgrade, M-Flasher, a DAW or any
+      other MIDI app: on Windows only one can have the unit's port. Unplugged and back? Reload the page.</p></div>
+    <div class="feat"><h3>5 · Safe start: OCT+</h3><p>Hold OCT+ (SMK-37: OCTAVE+) while you switch on: only the sine plays,
+      no Bluetooth, EQ or effect. If an add-on keeps fm1-dock from answering, Connect now and remove it.</p></div>
+    <div class="feat"><h3>6 · USB rescue: OCT−</h3><p>Hold OCT− while you switch on: the screen says USB RESCUE, only the
+      updater runs. Installs work there, but add-ons cannot be listed or removed: for that, start normally.</p></div>
+    <div class="feat"><h3>7 · Add-ons in the way</h3><p>fm1-dock never installs over an add-on, not even another firmware
+      that replaces it. The Install box offers to remove those in the way; step 4 above removes them all.</p></div>
+    <div class="feat"><h3>8 · Last resort: M-Flasher</h3><p>M-VAVE's M-Flasher writes the whole flash through the chip's own
+      boot loader, around fm1-dock: it, its add-ons and presets are gone. One owner's Mac saw the unit where Windows did not.</p></div>
+  </div>
+  <p class="hint">Still stuck? <a href="midi.html">Test MIDI</a> lists the MIDI ports this browser sees; open an
+    <a href="https://github.com/joakimeriksson/fm1-dock/issues">issue</a> with what the page and the unit's screen say.</p>
 </section>
 
 <section id="new" aria-labelledby="new-h">
@@ -190,8 +226,8 @@
     <div class="feat"><h3>Five new modules</h3><p>FM-106 (the Juno-106), MONK-1's twelve singers, FiMba-1's kalimba, GATOR's Plaits-style macro oscillator and DUB-1's self-playing dub machine, each its author's own code: <a href="#modules">the catalog</a>.</p></div>
     <div class="feat"><h3>The second core</h3><p>Modules can play voices on the chip's second CPU (CS-1, FM-106). The top line shows 1CPU or 2CPU; after a crash with both, one core until power-off.</p></div>
     <div class="feat"><h3>A master EQ</h3><p>Low, mid and high on whatever plays, in the chip's hardware EQ, heard while you set it.</p></div>
-    <div class="feat"><h3>MIDI options</h3><p>MIDI CH, LOCAL, MIDI THRU, KNOBS CC and CC 7 volume, for every module.</p></div>
-    <div class="feat"><h3>This page</h3><p>Connect, install or update fm1-dock, then add and remove modules, with a meter for the room they share (from 1.0 up to 744 KiB on an FM-1, with the Empty dock). Try any of them in the emulator first.</p></div>
+    <div class="feat"><h3>MIDI options</h3><p>MIDI CH, LOCAL, MIDI THRU, KNOBS CC, CC 7 volume and PROG CHG (program change from MIDI in ignored), for every module.</p></div>
+    <div class="feat"><h3>This page</h3><p>Connect, install or update fm1-dock, then add and remove modules, with a meter for the room they share (up to 780 KiB on an FM-1, with the Empty dock). Try any of them in the emulator first.</p></div>
   </div>
   </details>
 </section>
@@ -258,7 +294,7 @@
     <div class="feat"><h3>CC7</h3><p>CC 7 sets the level of any module on top of MASTER; MASTER can send CC 7 itself.</p></div>
     <div class="feat"><h3>BLE-MIDI</h3><p>Off by default. On, a computer, phone or controller connects to <code>FM1-DOCK xxxx</code> without pairing; notes go both ways. The radio calibrates itself when it starts (the sound pauses for a moment). <a href="midi.html">Test it from the browser</a>.</p></div>
     <div class="feat"><h3>Second core</h3><p>A module can run part of its sound on the chip's second CPU, Bluetooth on or off: CS-1 plays half its voices there, FM-106 three of its six.</p></div>
-    <div class="feat"><h3>Safety nets</h3><p>OCT+ at power-on: the sine only. OCT−: the USB rescue. A module that crashes twice, or runs too slow, is set aside and the sine plays.</p></div>
+    <div class="feat"><h3>Safety nets</h3><p>OCT+ at power-on: the sine only. OCT−: the USB rescue. A module that crashes twice, or runs too slow, is set aside and the sine plays. <a href="#help">Stuck?</a></p></div>
     <div class="feat"><h3>SMK-37</h3><p>The same fm1-dock and modules on the M-Vave SMK-37 Pro, Elite, MKE-P37 and Starrykey 37 Play: <a href="https://github.com/joakimeriksson/fm1-dock/blob/main/SMK37.md">read this first</a>.</p></div>
   </div>
 </section>
@@ -271,7 +307,8 @@
       <dt>SELECT / PRESETS</dt><dd>move in the picker; <b>PLAY</b>, <b>SEL</b> or <b>HOME</b> load the module.</dd>
       <dt>OPTIONS</dt><dd>past the picker's last module: <b>SEL</b> changes the option, <b>HOME</b> goes back.</dd>
       <dt>OCT+ at power-on</dt><dd>safe start: fm1-dock plays the sine only.</dd>
-      <dt>OCT− at power-on</dt><dd>the USB rescue: no sound, only the updater, for any install.</dd>
+      <dt>OCT− at power-on</dt><dd>the USB rescue: no sound, only the updater, for any install that does not reach an add-on
+        (fm1-dock refuses those there too; <a href="#help">what to do</a>).</dd>
     </dl>
     <p>fm1-dock starts whatever played last. A module that crashes, or hangs into the watchdog, twice in a row is skipped at
       boot until you pick it again. One that renders slower than real time for 64 blocks (0.4 s) is stopped and the sine
@@ -453,7 +490,7 @@ uv run --with python-rtmidi tools/dock.py deploy build/modules/mysynth.dock
         <tr><td>module RAM (<code>.data</code> + <code>.bss</code>)</td><td>272 KiB at 0x01C30000</td></tr>
         <tr><td><code>.ram_text</code> (code in RAM)</td><td>16 KiB, call it through <code>HB_FAR</code></td></tr>
         <tr><td>a deploy file</td><td>up to 272 KiB</td></tr>
-        <tr><td>deploy area</td><td>296 KiB, and from 1.0 the room the package's image leaves below 0x93000: 472 KiB in all with Standard, 744 KiB with the Empty dock (448 of it the room). One add-on is in one area</td></tr>
+        <tr><td>deploy area</td><td>296 KiB, and from 1.0 the room the package's image leaves below 0x93000: 460 KiB in all with Standard (164 of it the room), 780 KiB with the Empty dock (484 of it the room). One add-on is in one area: the largest piece decides what fits</td></tr>
         <tr><td>a data pack</td><td>read-only data a module finds by name (<code>pack_find</code>), in flash as an add-on is, up to 272 KiB</td></tr>
         <tr><td>settings record</td><td>240 B per module</td></tr>
         <tr><td>banks</td><td>9 × 8 KiB, shared by all modules</td></tr>

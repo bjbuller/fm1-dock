@@ -38,6 +38,9 @@
 #define HB_F_ASK    32u                         /* a panel module whose keys play pitches asks the host for each key's
                                                  * note (hb_key_note, "Keys and notes" below): TRANSPOSE, PLAY's scale
                                                  * lock reach its keys. Without it the host leaves them alone */
+#define HB_F_EXPR   64u                         /* the SMK-37's pedal jack, OPTIONS > PEDAL EXPRESSION, reaches the synth
+                                                 * as CC 11 on the keys' channel (127: full; never on an FM-1). Without
+                                                 * the flag the pedal's CC 11 goes out only (USB, BLE, the jack) */
 #define HB_F_XBTN   8u                          /* the SMK-37's own buttons reach ui() too, as HB_BTN_KNOB_BANK ..
                                                  * HB_BTN_RIGHT (never on an FM-1); their LEDs are HB_LED_XBTN(id) */
 
@@ -66,8 +69,13 @@ enum { HB_ENC_SELECT = 0, HB_ENC_ALGORITHM = 1, HB_ENC_KNOB1 = 2, HB_ENC_KNOB2 =
 enum { HB_BTN_KNOB_BANK = 14, HB_BTN_FADER_BANK = 15, HB_BTN_LEFT = 16, HB_BTN_RIGHT = 17 };
 #define HB_LED_XBTN(id) (0x80u | (id))
 /* SMK-37 pad indicators: 0 restores the pad's idle color, 1 marks a downbeat, 2 marks another beat.
- * Pads 0..7 are the top row, left to right. A held pad retains its press color. */
+ * Pads 0..7 are the top row, left to right. A held pad retains its press color.
+ * Any color: led(HB_LED_PAD(p), HB_PAD_RGB(r, g, b)), 0..255 each (0, 0, 0 is dark, not the idle color). A pad with
+ * its own color shows a press in that hue, at full brightness scaled by the velocity. hb_pad_rgb(h) says the host
+ * has it; one before HB_PAD_RGB ignores the value (the pad keeps its idle color). Changing modules clears the colors. */
 #define HB_LED_PAD(p) (0xA0u + (p))
+#define HB_PAD_RGB(r, g, b) (0x01000000u | ((uint32_t)((r) & 0xFFu) << 16) | ((uint32_t)((g) & 0xFFu) << 8) | \
+                             (uint32_t)((b) & 0xFFu))
 
 /* the descriptor: at the start of the module's image (modules/module.ld) */
 #ifndef HB_DESC
@@ -117,7 +125,9 @@ typedef struct hb_host {
      * could be pressed; a host before the glow lights it) */
     void (*led)(uint32_t id, uint32_t on);
     uint32_t (*rand)(void);
-    /* this module's own settings record (up to 240 bytes), kept in flash when nothing plays */
+    /* this module's own settings record (up to 240 bytes), kept in flash when nothing plays (the host writes it once
+     * the sound has been quiet 1.5 s, 2 s after the change, and only if it differs from the flash's; save() itself
+     * only copies it: call it as often as it changes) */
     int (*load)(void *p, uint32_t n);           /* 0: loaded */
     void (*save)(const void *p, uint32_t n);
     void (*midi_send)(uint32_t st, uint32_t d1, uint32_t d2);
@@ -186,10 +196,14 @@ typedef struct hb_host {
      * module keeps; "" none), for whoever shows or follows it (FM-1 Big Screen shows it, and its Rich sound plays the
      * closest instrument); called when it changes (a module checks size first) */
     void (*sound_name)(const char *s);
+    /* 1: an SMK-37 host whose pads take any color, led(HB_LED_PAD(p), HB_PAD_RGB(r, g, b)); 0 (or an older host,
+     * which ends before it): 0, 1 and 2 only. A module checks hb_pad_rgb(h) and keeps its 0/1/2 lights without it */
+    uint32_t pad_rgb;
 } hb_host_t;
 enum { HB_BOARD_FM1 = 0, HB_BOARD_SMK37 = 1 };
 /* the host has field f of hb_host_t (an older one ends before it) */
 #define HB_HOST_HAS(h, f) ((h)->size >= (uint32_t)(__builtin_offsetof(hb_host_t, f) + sizeof (h)->f))
+static inline int hb_pad_rgb(const hb_host_t *h) { return HB_HOST_HAS(h, pad_rgb) && h->pad_rgb; }
 /* the note a panel module's key 0 plays now, told to the host (an older one has no use for it): from draw(), every
  * pass, so an SMK-37's outer keys follow the module's own OCT buttons at once */
 static inline void hb_key0(const hb_host_t *h, int32_t note)

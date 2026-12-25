@@ -22,8 +22,8 @@
  *              as channel 1, and the keys send on), LOCAL (OFF: the keys only send MIDI), EQ (its page: the
  *              master EQ, eq.c), AFTERTOUCH (the keys' pressure to the module as it comes, or as one value:
  *              channel pressure, the mod wheel or CC 74; at_route), MIDI THRU (the DIN jack's messages on to
- *              USB and BLE-MIDI) and BLUETOOTH
- *              (BLE-MIDI). All off by default.
+ *              USB and BLE-MIDI), PROG CHG (OFF: program change from MIDI in, USB, BLE or the jack, does not
+ *              reach the module; ON by default) and BLUETOOTH (BLE-MIDI). The others off by default.
  *   deploys    a module sent over SysEx (tools/dock.py deploy) goes into flash of its own, never
  *              the host's: received whole and checked first, the table written last (see below).
  *   keys       the bottom two rows' force is sensed (Velo's sense.c, by way of CS-1, in the key
@@ -603,6 +603,8 @@ typedef struct {
 #define OPT_THRU 4u                             /* MIDI THRU: the DIN jack's channel messages on to USB and BLE */
 #define OPT_LOCAL_OFF 8u                        /* LOCAL OFF: the keys send MIDI only, the module gets none of them */
 #define OPT_KNOBS 16u                           /* KNOBS CC: KNOB1..4 send CCs (knobs_cc), not the module's knobs */
+#define OPT_PC_OFF 32u                          /* PROG CHG OFF: MIDI in's program change dropped (in_midi_in; a
+                                                 * record of 1.2 and before has the bit clear: ON, as it was) */
 #define OPT_CH_SHIFT 8u                         /* MIDI CH in bits 8..12: 0 ALL, else the channel 1..16 */
 #define OPT_CH_MASK (31u << OPT_CH_SHIFT)
 #define OPT_AT_SHIFT 13u                        /* AFTERTOUCH in bits 13..14: AS IS, CHANNEL, MOD WHL, FILTER (at_route) */
@@ -610,6 +612,9 @@ typedef struct {
 #define OPT_PADS_SHIFT 15u                      /* (SMK-37) PADS in bits 15..18: NOTES, OFF, CHORDS in C .. B (2..13) */
 #define OPT_PADS_MASK (15u << OPT_PADS_SHIFT)
 #define PADS_N 14u
+#define OPT_PEDAL_SHIFT 19u                     /* (SMK-37) PEDAL in bits 19..20: SUSTAIN, EXPRESSION, EXPR REV, OFF */
+#define OPT_PEDAL_MASK (3u << OPT_PEDAL_SHIFT)
+enum { PEDAL_SUSTAIN, PEDAL_EXPR, PEDAL_EXPR_REV, PEDAL_OFF, PEDAL_N };
 static st_t st;
 static uint32_t st_dirty, st_changed;
 
@@ -635,6 +640,20 @@ static void store_load(void)
     }
     memset(&st, 0, sizeof st);
 }
+static int st_same(uint32_t at, const void *p, uint32_t n)   /* flash [at, at + n) holds p's bytes: 1 */
+{
+    static uint8_t b[256];
+    const uint8_t *q = p;
+    while (n) {
+        uint32_t k = n > sizeof b ? sizeof b : n;
+        if (st_read(at, b, k) || memcmp(b, q, k))
+            return 0;
+        at += k;
+        q += k;
+        n -= k;
+    }
+    return 1;
+}
 static void store_flush(void)
 {
     uint32_t took, i, x[2];
@@ -649,13 +668,21 @@ static void store_flush(void)
     x[0] = ST_EXT_MAGIC;
     x[1] = crc_upd(0, (const uint8_t *)&st.rec[ST_RECS_OLD], sizeof st - ST_OLD);
     st_dirty = 0;
-    if (!flash_ok || fl_erase4k(SETTINGS_AT, &took))
+    if (!flash_ok)
+        return;
+    if (st_same(SETTINGS_AT, &st, ST_OLD) && st_same(SETTINGS_AT + ST_OLD, x, sizeof x) &&
+        st_same(SETTINGS_AT + ST_OLD + 8u, &st.rec[ST_RECS_OLD], sizeof st - ST_OLD)) {
+        hb_log("settings as kept: not written");   /* (changed and changed back: no erase, no stall) */
+        return;
+    }
+    audio_hold();                               /* (the sound is quiet: the DMA plays its last level meanwhile) */
+    if (fl_erase4k(SETTINGS_AT, &took))
         return;
     if (!fl_write(SETTINGS_AT + ST_OLD + 8u, (const uint8_t *)&st.rec[ST_RECS_OLD], sizeof st - ST_OLD) &&
         !fl_write(SETTINGS_AT + ST_OLD, (const uint8_t *)x, sizeof x) &&
         !fl_write(SETTINGS_AT + 12u, (const uint8_t *)&st + 12, ST_OLD - 12u))
         fl_write(SETTINGS_AT, (const uint8_t *)&st, 12u);   /* the header last: a cut save stays invalid */
-    hb_log("settings saved");
+    hb_log_u32("settings saved, the erase took (us)", took);
 }
 static void store_touch(void) { st_dirty = 1; st_changed = fm1_ms; }
 
@@ -703,6 +730,7 @@ static uint32_t opt_ch(void)
 static uint32_t opt_at(void) { return (st.spare[1] & OPT_AT_MASK) >> OPT_AT_SHIFT; }
 #if BOARD_SMK37
 static uint32_t opt_pads(void) { uint32_t v = (st.spare[1] & OPT_PADS_MASK) >> OPT_PADS_SHIFT; return v < PADS_N ? v : 0u; }
+static uint32_t opt_pedal(void) { return (st.spare[1] & OPT_PEDAL_MASK) >> OPT_PEDAL_SHIFT; }
 #endif
 static uint8_t at_poly[128], at_last;           /* each note's pressure; the value last sent */
 static void at_send(const hb_module_t *m, uint32_t ch, uint32_t v)
@@ -1147,7 +1175,7 @@ static void h_cv_blit(int32_t x, int32_t y)
         cv_blit((uint32_t)x, (uint32_t)y);
 }
 #if BOARD_SMK37
-static void smk_pad_indicator(uint32_t p, uint8_t level);
+static void smk_pad_indicator(uint32_t p, uint32_t level);
 static void h_led(uint32_t id, uint32_t on)   /* the buttons' LEDs (the SMK's keys have none); the glow: off */
 {
     if (scr_hidden)
@@ -1156,8 +1184,8 @@ static void h_led(uint32_t id, uint32_t on)   /* the buttons' LEDs (the SMK's ke
         fm1_led_key(id, on == 1u);
     else if (id >= HB_LED_XBTN(HB_BTN_KNOB_BANK) && id <= HB_LED_XBTN(HB_BTN_RIGHT))
         fm1_led[(id & 0x7Fu) - HB_BTN_KNOB_BANK] = (uint8_t)(on == 1u);   /* (SMK LED i = button i: 0 KNOB BANK) */
-    else if (id >= HB_LED_PAD(0) && id <= HB_LED_PAD(15) && on <= 2u)
-        smk_pad_indicator(id - HB_LED_PAD(0), (uint8_t)on);
+    else if (id >= HB_LED_PAD(0) && id <= HB_LED_PAD(15) && (on <= 2u || (on & 0xFF000000u) == HB_PAD_RGB(0, 0, 0)))
+        smk_pad_indicator(id - HB_LED_PAD(0), on);
 }
 #else
 static void h_led(uint32_t id, uint32_t on)   /* on: 0 off, 1 lit, 2 the glow (hal/fm1_input.h's fm1_led_dim) */
@@ -1303,7 +1331,13 @@ static int bank_put(uint32_t key, const void *p, uint32_t n)   /* (p in RAM, n u
         return -1;
     }
     h[3] = crc_upd(0, (const uint8_t *)p, n);
-    if ((rc = fl_erase4k(at, &took)) == 0 && (rc = fl_erase4k(at + 0x1000u, &took)) == 0 &&
+    if (st_same(at, h, sizeof h) && st_same(at + 16u, p, n)) {
+        hb_log_u32("bank as kept: not written", key);   /* (the same bytes again: no erase, no stall) */
+        return 0;
+    }
+    audio_hold();                               /* (the DMA plays one level while the flash is busy, not a loop) */
+    if ((rc = fl_erase4k(at, &took)) == 0 && (audio_hold(), rc = fl_erase4k(at + 0x1000u, &took)) == 0 &&   /* (again:
+                                                 * the interrupt rendered a block between the two) */
         (rc = fl_write(at + 16u, (const uint8_t *)p, n)) == 0 &&
         (rc = fl_write(at, (const uint8_t *)h, sizeof h)) == 0)   /* the header last */
         rc = bank_check(at, h);                 /* (a chip that took the commands and kept nothing: read back) */
@@ -1363,7 +1397,8 @@ static uint8_t cpu1_said;                       /* the second core's state as la
 static int h_c1_run(void (*fn)(uint32_t), uint32_t arg) { return in_render && cpu1_run(fn, arg); }
 static int h_c1_wait(void) { return in_render ? cpu1_wait() : 0; }
 static uint32_t mod_key0;                       /* the note a panel module's key 0 plays (key_base), 0: the host's */
-static void h_key_base(uint32_t n) { mod_key0 = n < 128u ? n : 0u; }
+static uint8_t mod_key0_told;                   /* the module tells it (key_base): not taken from its key_note */
+static void h_key_base(uint32_t n) { mod_key0 = n < 128u ? n : 0u; mod_key0_told = 1; }
 #if BOARD_SMK37
 /* A panel module sends its keys' notes itself, on a channel of its own (MIDI CH is the host's keys'): the outer keys
  * go out on that one too. It is the channel of the note the module sends for a middle key it was just given, which it
@@ -1400,6 +1435,7 @@ static const hb_host_t HOST = {
     h_led, h_rand, mod_load, mod_save, h_midi_send, h_master, h_blit, h_text_w, h_bank_load, h_bank_save,
     h_sense_keys, h_key_sense, sense_cfg_set, h_bank_load_n, h_bank_save_n, h_bank_free, h_c1_run, h_c1_wait,
     BOARD_SMK37 ? HB_BOARD_SMK37 : HB_BOARD_FM1, h_key_base, h_pack_find, h_key_note, h_play_entry, h_key_ch, h_sound_name,
+    BOARD_SMK37,
 };
 
 /* ---- the sound: the module renders (and the EQ filters), the host measures */
@@ -1500,6 +1536,7 @@ static int start_module(uint32_t i)
     hb_over = 0;
     sense_defaults();                           /* (what the module before set is gone) */
     mod_key0 = 0;
+    mod_key0_told = 0;
     in_module_start();                          /* (ASK's held keys, the play entry: the last module's are gone) */
 #if BOARD_SMK37
     mod_ch = 0;
@@ -1516,6 +1553,8 @@ static int start_module(uint32_t i)
     }
     hb_log_u32("started", i);
     hb_log(e->name);
+    if (st_dirty && st.sel_key == e->key)       /* (what is pending, before the module sounds: no stall heard; a */
+        store_flush();                          /* module that never goes quiet, DUB-1's machine, is kept so too) */
     hb_active = e->desc;
     return 0;
 }
@@ -1820,8 +1859,18 @@ static const char *fx_state(void)               /* what OPTIONS says of it */
     return !n_fx ? "NONE" : i == n_fx ? "OFF" : fx_held ? "HELD" : fx_shed ? "TOO SLOW" : fxm[i].file->name;
 }
 /* the list, then OPTIONS (past the last module): the host's, ABOUT, then BLUETOOTH (the last line, as it was) */
-enum { O_CC7, O_MASTER_CC7, O_CH, O_LOCAL, O_EQ, O_KNOBS, O_AT, O_FX, O_THRU, O_TR };
-#define N_OPTS_HOST 11u
+#if BOARD_SMK37
+enum { O_CC7, O_MASTER_CC7, O_CH, O_LOCAL, O_EQ, O_KNOBS, O_AT, O_FX, O_THRU, O_TR, O_PEDAL, O_PC };
+#define N_OPTS_HOST 13u                         /* (the SMK-37: PEDAL after TRANSPOSE) */
+#else
+enum { O_CC7, O_MASTER_CC7, O_CH, O_LOCAL, O_EQ, O_KNOBS, O_AT, O_FX, O_THRU, O_TR, O_PC };
+#define N_OPTS_HOST 12u                         /* (PROG CHG last before ABOUT: the lines before it stay where they were) */
+#endif
+#if BOARD_SMK37
+#define O_PEDAL_ID O_PEDAL
+#else
+#define O_PEDAL_ID 0xFFFFu                      /* (no PEDAL line on the FM-1) */
+#endif
 #define O_PADS O_THRU                           /* (the SMK-37 has no DIN jack, so no MIDI THRU: PADS in its place) */
 #define O_ABOUT (N_OPTS_HOST - 1u)              /* the host's last: its page (draw_about) */
 #define O_STAGE (N_OPTS_HOST + hx_built)      /* an input stage's line (PLAY), after BLUETOOTH's, while one runs */
@@ -1834,9 +1883,9 @@ static void draw_opt_line(uint32_t o, uint32_t y, uint32_t on_it)
 {
     static const char *const NAME[] = {"CC7 VOLUME", "MASTER CC7", "MIDI CH", "LOCAL", "EQ", "KNOBS CC", "AFTERTOUCH", "EFFECT",
 #if BOARD_SMK37
-                                       "PADS", "TRANSPOSE"};
+                                       "PADS", "TRANSPOSE", "PEDAL", "PROG CHG"};
 #else
-                                       "MIDI THRU", "TRANSPOSE"};
+                                       "MIDI THRU", "TRANSPOSE", "PROG CHG"};
 #endif
     char v[12] = "OFF";
     uint32_t lit = 0, opt = st.spare[1];
@@ -1877,6 +1926,7 @@ static void draw_opt_line(uint32_t o, uint32_t y, uint32_t on_it)
         memcpy(v + (lit ? 2 : 3), " >", 3);
         break;
     case O_KNOBS: if ((lit = opt & OPT_KNOBS) != 0) v[0] = 'O', v[1] = 'N', v[2] = 0; break;
+    case O_PC: if (!(lit = opt & OPT_PC_OFF)) v[0] = 'O', v[1] = 'N', v[2] = 0; break;
     case O_AT: { static const char *const AT[] = {"AS IS", "CHANNEL", "MOD WHL", "FILTER"};
         const char *t = AT[lit = opt_at()];
         uint32_t i = 0;
@@ -1895,6 +1945,11 @@ static void draw_opt_line(uint32_t o, uint32_t y, uint32_t on_it)
         lit = opt_pads();
         if (!lit) memcpy(v, "NOTES", 6);
         else if (lit > 1u) { memcpy(v, "CHORDS ", 7); memcpy(v + 7, KEYS[lit - 2u], 3); }
+        break; }
+    case O_PEDAL: { static const char *const PD[] = {"SUSTAIN", "EXPRESSION", "EXPR REV", "OFF"};
+        const char *t = PD[lit = opt_pedal()];
+        uint32_t i = 0;
+        do v[i] = t[i]; while (t[i++]);
         break; }
 #else
     case O_THRU: if ((lit = opt & OPT_THRU) != 0) v[0] = 'O', v[1] = 'N', v[2] = 0; break;
@@ -2624,6 +2679,21 @@ static void rx_draw(const char *what, uint16_t col)
     cv_blit(0, 80);
 }
 
+/* BLUETOOTH, BIG SCREEN, a stage: started at boot and running from their own flash (their ISRs, lcd.c, the input
+ * path), not stopped as a module is for a deploy. Before that flash is erased nothing of theirs may run again: an
+ * erase under the radio's code ended in a reset, with the old copy dropped and the new one not yet written */
+#define BOOT_KINDS (HB_F_BLE | HB_F_MIRROR | HB_F_STAGE)
+static uint32_t boot_stopped;                   /* one of them stopped by a commit: the unit restarts, whatever came of it */
+static void boot_addon_stop(uint32_t flags)
+{
+    if (flags & HB_F_BLE)
+        ble_stop();
+    if (flags & HB_F_MIRROR)
+        lcd_mi = mi = 0;
+    if (flags & HB_F_STAGE)
+        in_stage_off();                         /* (what it plays ends) */
+}
+
 /* the received file into flash; *key: its name's */
 static uint32_t d_commit(uint32_t *key)
 {
@@ -2696,6 +2766,12 @@ static uint32_t d_commit(uint32_t *key)
         dt_load();
         if (!at)
             return D_NO_SPACE;
+        a = ((const hb_file_t *)dt.s[old].at)->flags;
+        if (a & BOOT_KINDS) {                   /* (the new copy may go where the old one runs from) */
+            boot_addon_stop(a);
+            boot_stopped = 1;
+            hb_log("deploy: the old copy stopped first");
+        }
         if ((rc = dt_write(e, n)) != D_OK)
             return rc;
         hb_log("deploy: the old copy dropped first");
@@ -2752,6 +2828,10 @@ static void d_restart(uint32_t key)
     scan_slots();
     fx_start();
     k = find_key(key);
+    if (mods[k].key != st.sel_key) {            /* (written as it starts: start_module) */
+        st.sel_key = mods[k].key;
+        store_touch();
+    }
     if (start_module(k))
         start_module(0);
     if (mods[cur].key != st.sel_key) {
@@ -3116,8 +3196,10 @@ static uint32_t deploy_frame(void)
                 back = rx.prev_key;             /* BLUETOOTH, BIG SCREEN, a stage: set up and started at boot (their RAM) */
                 restart_on = 1;
             }
-            if (st_ == D_OK && restart_on) {    /* written where code ran: started after a restart, not now (ran_map) */
-                hb_log("deploy: code ran from that flash: restarting");
+            if ((st_ == D_OK && restart_on) || boot_stopped) {   /* written where code ran: started after a restart, not
+                                                                 * now (ran_map); or a boot add-on stopped for it */
+                hb_log(st_ == D_OK ? "deploy: code ran from that flash: restarting" : "deploy: failed, restarting");
+                boot_stopped = 0;
                 st.sel_key = back;              /* (an effect: the module before it) */
                 store_flush();
                 rx_draw("RESTARTING", C_WHITE);
@@ -3174,13 +3256,8 @@ static uint32_t deploy_frame(void)
             uint32_t m, keep = mods[cur].key;
             for (i = m = 0; i < dt.n; i++)
                 if (i != k) e[m++] = dt.s[i];
-            int ble = (((const hb_file_t *)dt.s[k].at)->flags & (HB_F_BLE | HB_F_MIRROR | HB_F_STAGE)) != 0;
-            if (((const hb_file_t *)dt.s[k].at)->flags & HB_F_BLE)
-                ble_stop();                     /* (BLUETOOTH: nothing of it runs from that flash again) */
-            if (((const hb_file_t *)dt.s[k].at)->flags & HB_F_MIRROR)
-                lcd_mi = mi = 0;                /* (BIG SCREEN: the same) */
-            if (((const hb_file_t *)dt.s[k].at)->flags & HB_F_STAGE)
-                in_stage_off();                 /* (a stage: what it plays ends; none of its code runs again) */
+            int ble = (((const hb_file_t *)dt.s[k].at)->flags & BOOT_KINDS) != 0;
+            boot_addon_stop(((const hb_file_t *)dt.s[k].at)->flags);   /* (nothing of it runs from that flash again) */
             stop_module();
             r[0] = (uint8_t)dt_write(e, m);
             hb_log("deploy: deleted");
@@ -3257,8 +3334,9 @@ static uint32_t deploy_frame(void)
             hb_nv.strikes[k] = 0;
             mods[k].state = M_OK;
         }
+        if (cmd == D_SELECT) { st.sel_key = mods[k].key; store_touch(); }   /* (written as it starts: start_module) */
         if (start_module(k)) start_module(0);
-        if (cmd == D_SELECT) { st.sel_key = mods[cur].key; store_touch(); }
+        if (cmd == D_SELECT && st.sel_key != mods[cur].key) { st.sel_key = mods[cur].key; store_touch(); }
         r[1] = (uint8_t)cur;
         rn = 2;
         ch = 1;
@@ -3426,6 +3504,18 @@ static void play_note(uint32_t ch, uint32_t key, uint32_t vel)
 }
 
 #include "input.c"                              /* the input path: the stages and the sinks */
+/* When the settings are written (the main loop; issue #71): an erase stops the sound for tens of milliseconds, so
+ * only when nothing plays: no key held, 2 s after the last change and the last MIDI note on / off, and the sound
+ * itself quiet for ST_QUIET_MS (platform.c audio_loud_ms: a held MIDI note, the sustain pedal, a release, an echo, a
+ * sequence all count). A module that never goes quiet keeps its changes in RAM until it does, or until the next module
+ * switch (start_module writes them before the new one sounds) or the list is left (OPTIONS: a menu, not playing).
+ * Deploys, deletes and BLE's trims write at once (store_flush), as before. */
+#define ST_QUIET_MS 1500u
+static int store_due(uint32_t held)
+{
+    return st_dirty && !held && fm1_ms - st_changed > 2000u && fm1_ms - in_t_notes > 2000u &&
+           fm1_ms - audio_loud_ms > ST_QUIET_MS;
+}
 
 #if BOARD_SMK37
 /* ---- the SMK-37's extras, as MIDI to the module and out over USB (as the keys' notes): the 10 outer keys extend
@@ -3490,10 +3580,15 @@ static uint32_t smk_modval(int32_t v)          /* the mod wheel's reading (up re
  * C3 E3 G3 where the keyboard's F3 is its key 0). What a pad struck is kept, so it lets go of that whatever has been
  * changed since; a note two held pads share sounds until both are up. */
 static struct { uint8_t n, st, note[4]; } smk_pad[16];
-static uint8_t smk_pad_light[16];
+static uint32_t smk_pad_light[16];           /* 0 idle, 1 downbeat, 2 beat, else HB_PAD_RGB: the module's color */
 static uint8_t smk_pad_cnt[128], smk_pad_ch[128], smk_pads_shown = 255;   /* how many pads hold a note; its last note-on's channel */
 static void smk_pad_idle(uint32_t p)            /* a pad at rest: dark, or in CHORDS dim (a key's first chords brighter) */
 {
+    if (smk_pad_light[p] > 2u) {
+        uint32_t c = smk_pad_light[p];
+        padled_set(p, (uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c);
+        return;
+    }
     if (smk_pad_light[p]) {
         uint8_t downbeat = smk_pad_light[p] == 1u;
         padled_set(p, downbeat ? 42u : 0u, downbeat ? 24u : 21u, downbeat ? 0u : 27u);
@@ -3502,7 +3597,7 @@ static void smk_pad_idle(uint32_t p)            /* a pad at rest: dark, or in CH
     uint32_t c = opt_pads() > 1u, first = !(p & 7u) || (p & 7u) == 7u;
     padled_set(p, 0, c ? (p < 8u ? 14u : 4u) * (first ? 2u : 1u) : 0u, c ? 14u * (first ? 2u : 1u) : 0u);
 }
-static void smk_pad_indicator(uint32_t p, uint8_t level)
+static void smk_pad_indicator(uint32_t p, uint32_t level)
 {
     if (smk_pad_light[p] == level) return;
     smk_pad_light[p] = level;
@@ -3528,7 +3623,16 @@ static void smk_pad_hit(const hb_module_t *m, uint32_t p, uint32_t vel, uint32_t
     smk_pad_up(m, p);                           /* (struck again without a let-go) */
     if (mode == 1u)
         return;
-    padled_set(p, (uint8_t)(180u * vel / 127u), (uint8_t)(140u * vel / 127u), (uint8_t)(255u * vel / 127u));
+    if (smk_pad_light[p] > 2u) {                /* the module's color: its hue at full brightness x the velocity */
+        uint32_t c = smk_pad_light[p], r = c >> 16 & 0xFFu, g = c >> 8 & 0xFFu, b = c & 0xFFu;
+        uint32_t mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        if (mx)
+            padled_set(p, (uint8_t)(r * 255u / mx * vel / 127u), (uint8_t)(g * 255u / mx * vel / 127u),
+                       (uint8_t)(b * 255u / mx * vel / 127u));
+        else
+            padled_set(p, (uint8_t)(180u * vel / 127u), (uint8_t)(140u * vel / 127u), (uint8_t)(255u * vel / 127u));
+    } else
+        padled_set(p, (uint8_t)(180u * vel / 127u), (uint8_t)(140u * vel / 127u), (uint8_t)(255u * vel / 127u));
     if (!mode) {
         smk_pad[p].st = 0x99u;
         smk_pad[p].note[smk_pad[p].n++] = (uint8_t)SMK_PAD_NOTE(p);
@@ -3553,6 +3657,136 @@ static void smk_pads_let_go(const hb_module_t *m)   /* as the outer keys': befor
     uint32_t i;
     for (i = 0; i < 16u; i++)
         smk_pad_up(m, i);
+}
+/* CC 11 from the pedal jack: out on ch always (USB, BLE, the jack); to the synth too only if to_synth */
+static void smk_expr(const hb_module_t *m, uint32_t v, uint32_t ch, uint32_t to_synth)
+{
+    in_ev_t e = {IN_CTRL, 0xB0u, 11u, (uint8_t)v, IN_NOKEY, (uint8_t)ch, 0};
+    if (to_synth)
+        smk_send_ch(m, 0xB0u, 11u, v, ch);
+    else
+        in_midi_out(&e);
+}
+/* the pedal jack (mux C address 6, hal/smk_input.h fm1_in.pedal), as OPTIONS > PEDAL says. It reads ~985 with nothing
+ * plugged in (a pull-up) and has no plug detect, so both ways learn what the pedal reads. Once a scan frame (~1.6 ms),
+ * a moment after power-on and again at every change of PEDAL; a change lets go of what the old way held (CC 64 0, or
+ * CC 11 back to 127), on the channel it went out on.
+ *   SUSTAIN     a switch pedal as the sustain: CC 64 on the keys' channel, to the synth and out (USB, BLE, the jack),
+ *               as the wheels. Its rest is "up", whichever polarity the pedal is; down = more than 400 counts from it
+ *               (up again within 250), steady for 8 scan frames (~13 ms). As ChoralRootFM1's cr_smk_pedal
+ *               (Quixotic7), its Sustain mode. Plug the pedal in before power-on: a normally-closed pedal plugged in
+ *               later reads as held until then. A new synth while the pedal is down is sent CC 64 127 again. The
+ *               release goes out on the channel the 127 went out on (a MIDI CH change meanwhile leaves none held)
+ *   EXPRESSION  an expression pedal as CC 11 (127: full), toe down = more (EXPR REV: heel down), as setBfree-fm1's
+ *               smk_pedal (R-Jeb; its issue 57: an M-Audio EX-P on a real SMK-37 reads higher toe down). Nothing is
+ *               sent until the pedal has moved 64 counts; the range is what it has reached and held (steady within 6
+ *               counts for 16 frames, ~26 ms: not the jump of a plug going in, which passes the empty jack's ~985 and
+ *               left a pedal plugged in after power-on at about 57 % toe down), used once it spans 200 (sweep it heel
+ *               to toe once), with a dead band inside each end; a step of 2 or an end (no jitter). The empty jack's
+ *               reading held for a second (the pedal out again) forgets the range: the next pedal learns its own.
+ *               Out always; to the synth only if it asks (HB_F_EXPR: B3 ORGAN's swell), since CC 11 is not
+ *               expression everywhere (FM-106: the resonance). A new synth that asks is sent the value as it is
+ *   OFF         nothing */
+static void smk_pedal(const hb_module_t *m)
+{
+    enum { DOWN = 400, UP = 250, DEB = 8, SETTLE = 300, MOVE = 64, SPAN = 200, DEAD = 8, STEADY = 6, HOLD = 16,
+           OPEN = 900, OUT = 600 };
+    static uint32_t seen, t_flip, t_steady;
+    static int32_t acc, rest, lo, hi, s_ref;
+    static uint8_t ready, mode, on, on_ch, moved, ex = 127, ex_ch;   /* on_ch / ex_ch: where CC 64 127 / CC 11 went */
+    static const hb_module_t *sent_to;
+    uint32_t fr = fm1_in.frames, md = opt_pedal(), ask = m && (m->flags & HB_F_EXPR);
+    int32_t r, d, e;
+    if (fr < SETTLE || fr == seen)              /* (the readings settle; once a scan frame) */
+        return;
+    seen = fr;
+    if (!ready)
+        acc = (int32_t)fm1_in.pedal * 16;
+    acc += ((int32_t)fm1_in.pedal * 16 - acc) / 4;   /* x16 IIR */
+    r = acc / 16;
+    if (!ready || md != mode) {                 /* power-on, or PEDAL changed: let go of the old way, start again */
+        if (ready && on)
+            smk_send_ch(m, 0xB0u, 64u, 0u, on_ch);
+        if (ready && moved && ex != 127u)
+            smk_expr(m, 127u, ex_ch, sent_to == m && ask);
+        ready = 1;
+        mode = (uint8_t)md;
+        on = moved = 0;
+        ex = 127;
+        rest = r;
+        lo = 1023;
+        hi = 0;
+        t_flip = t_steady = fr;
+        s_ref = r;
+        sent_to = m;
+        return;
+    }
+    if (mode == PEDAL_SUSTAIN) {
+        d = r > rest ? r - rest : rest - r;
+        if ((on ? d > UP : d > DOWN) == (on != 0))   /* as it is: the debounce starts again */
+            t_flip = fr;
+        else if (fr - t_flip >= DEB) {
+            on ^= 1u;
+            t_flip = fr;
+            if (on)
+                on_ch = smk_ch;
+            smk_send_ch(m, 0xB0u, 64u, on ? 127u : 0u, on_ch);
+            sent_to = m;
+        }
+        if (m != sent_to) {                     /* another synth: tell it the pedal is down */
+            sent_to = m;
+            if (on)
+                smk_send_ch(m, 0xB0u, 64u, 127u, on_ch);
+        }
+        return;
+    }
+    if (mode == PEDAL_OFF)
+        return;
+    if (m != sent_to) {                         /* another synth: if it asks, the swell as the pedal has it */
+        sent_to = m;
+        if (moved && ask)
+            smk_send_ch(m, 0xB0u, 11u, ex, ex_ch);
+    }
+    if (moved && smk_ch != ex_ch) {             /* MIDI CH changed: the old channel back to full, the new one told */
+        if (ex != 127u)
+            smk_expr(m, 127u, ex_ch, 0);
+        ex_ch = smk_ch;
+        if (ex != 127u)
+            smk_expr(m, ex, ex_ch, 0);          /* (the synth hears it on channel 1 whatever MIDI CH: it has it) */
+    }
+    if (r > s_ref + STEADY || r < s_ref - STEADY) {   /* (moving, or a plug going in: not a place it rests at) */
+        s_ref = r;
+        t_steady = fr;
+    }
+    if (rest >= OPEN && (r > rest ? r - rest : rest - r) <= DEAD && fr - t_steady >= OUT) {
+        lo = 1023;                              /* the empty jack's reading held (the jack was empty at power-on):
+                                                 * the pedal is out, the next one learns its own range */
+        hi = 0;
+        moved = 0;
+        return;
+    }
+    d = r > rest ? r - rest : rest - r;
+    if (fr - t_steady >= HOLD && (rest < OPEN || d > DEAD)) {   /* (an end near the power-on reading counts too, but
+                                                 * not the empty jack's own) */
+        lo = r < lo ? r : lo;
+        hi = r > hi ? r : hi;
+    }
+    if (!moved && d <= MOVE)
+        return;
+    if (hi - lo < SPAN)
+        return;
+    if (!moved) {
+        moved = 1;
+        ex_ch = smk_ch;
+    }
+    e = r - lo <= DEAD ? 0 : hi - r <= DEAD ? 127 : (r - lo - DEAD) * 127 / (hi - lo - 2 * DEAD);
+    e = e < 0 ? 0 : e > 127 ? 127 : e;
+    if (mode == PEDAL_EXPR_REV)
+        e = 127 - e;
+    if (e > ex + 1 || e + 1 < ex || (e != ex && (e == 0 || e == 127))) {
+        ex = (uint8_t)e;
+        smk_expr(m, ex, ex_ch, ask);
+    }
 }
 static void smk_extras(const hb_module_t *m, uint32_t base, int32_t tr)   /* base: the middle keys' F3; tr: TRANSPOSE */
 {
@@ -3594,6 +3828,7 @@ static void smk_extras(const hb_module_t *m, uint32_t base, int32_t tr)   /* bas
         smk_bend = b;
         smk_send(m, 0xE0u, (uint32_t)(b + 8192) & 0x7Fu, (uint32_t)(b + 8192) >> 7);
     }
+    smk_pedal(m);
 }
 #endif
 
@@ -3955,7 +4190,7 @@ static void app_main(void)
                 eq_row = 0;
                 bt_page_open(1);
                 draw_bt_page(0);
-            } else if (sel >= n_mods && ((b & (1u << BTN_SEL | 1u << BTN_PLAY)) || (turn && (sel == n_mods + O_CH || sel == n_mods + O_TR || (BOARD_SMK37 && sel == n_mods + O_PADS))))) {
+            } else if (sel >= n_mods && ((b & (1u << BTN_SEL | 1u << BTN_PLAY)) || (turn && (sel == n_mods + O_CH || sel == n_mods + O_TR || (BOARD_SMK37 && sel == n_mods + O_PADS) || (BOARD_SMK37 && sel == n_mods + O_PEDAL_ID))))) {
                 uint32_t o = sel - n_mods;      /* an option changed; OPTIONS stays */
                 if (o == O_LOCAL || o == O_CH)
                     in_stage_halt();            /* (what the stage plays ends where it played it) */
@@ -3991,6 +4226,8 @@ static void app_main(void)
                     st.spare[1] ^= OPT_LOCAL_OFF;
                 } else if (o == O_KNOBS) {
                     st.spare[1] ^= OPT_KNOBS;
+                } else if (o == O_PC) {
+                    st.spare[1] ^= OPT_PC_OFF;
                 } else if (o == O_AT) {         /* SEL: the next; a knob: either way */
                     int32_t a = (int32_t)opt_at() + (turn ? turn : 1);
                     a = ((a % 4) + 4) % 4;
@@ -4002,6 +4239,10 @@ static void app_main(void)
                     int32_t c = (int32_t)opt_pads() + (turn ? turn : 1);
                     c = ((c % (int32_t)PADS_N) + (int32_t)PADS_N) % (int32_t)PADS_N;
                     st.spare[1] = (st.spare[1] & ~OPT_PADS_MASK) | (uint32_t)c << OPT_PADS_SHIFT;
+                } else if (o == O_PEDAL) {      /* SEL: the next; a knob: either way (smk_pedal lets go of the old way) */
+                    int32_t c = (int32_t)opt_pedal() + (turn ? turn : 1);
+                    c = ((c % (int32_t)PEDAL_N) + (int32_t)PEDAL_N) % (int32_t)PEDAL_N;
+                    st.spare[1] = (st.spare[1] & ~OPT_PEDAL_MASK) | (uint32_t)c << OPT_PEDAL_SHIFT;
 #else
                 } else if (o == O_THRU) {
                     st.spare[1] ^= OPT_THRU;
@@ -4025,10 +4266,19 @@ static void app_main(void)
                         hb_nv.strikes[sel] = 0;
                         mods[sel].state = M_OK;
                     }
+                    st.sel_key = mods[sel].key; /* (written as it starts: start_module) */
+                    store_touch();
                     if (start_module(sel))
                         start_module(0);
-                    st.sel_key = mods[cur].key;
-                    store_touch();
+                    if (st.sel_key != mods[cur].key) {
+                        st.sel_key = mods[cur].key;
+                        store_touch();
+                    }
+                } else if (st_dirty) {          /* the list or OPTIONS left, the same module: what was changed there
+                                                 * (BLUETOOTH ON, MIDI CH, ...) is written now, not once the sound is
+                                                 * quiet, which a module that never goes quiet would never be; a menu,
+                                                 * not playing (audio_hold covers the erase) */
+                    store_flush();
                 }
             }
         } else if (panel) {                     /* every button and encoder is the module's */
@@ -4142,7 +4392,7 @@ static void app_main(void)
         }
         ble_main();
         ble_watch();
-        if (st_dirty && !held_any && fm1_ms - st_changed > 2000u && fm1_ms - in_t_notes > 2000u)
+        if (store_due(held_any))
             store_flush();                      /* (interrupts are off while the flash is busy: no module code runs) */
     }
 }

@@ -77,14 +77,22 @@ SMK-37, OPTIONS, and how to start each synth.
 | **4 faders** | | CC 70 .. 73 on the keys' channel |
 | **Mod wheel** | | CC 1 |
 | **Pitch wheel** | | the pitch bend |
+| **Pedal jack** | | **OPTIONS > PEDAL**: SUSTAIN (the default): a switch pedal as the sustain, CC 64 on the keys' channel, either polarity (learnt at power-on: plug the pedal in before switching on), tried on an SMK-37 Elite (BARK EP); EXPRESSION (or EXPR REV, the other way): an expression pedal as CC 11, toe down = full, sweep it heel to toe once (plugged in before or after switching on); out always, to the synth only if it asks (`HB_F_EXPR`: B3 ORGAN's swell); OFF |
 | **KNOB BANK · FADER BANK · < · >** | | to a module that asks for them (`HB_F_XBTN`), with their LEDs: Scintilla's (below) |
 
 The outer keys, pads, faders and wheels go to the module running as MIDI, and out over USB-MIDI too: the keyboard
-is a controller for your computer as well. A module's own manual applies to the rest (CS-1's pages, FM-1 SID's
+is a controller for your computer as well. The outer keys play on from the middle ones: in a synth with no panel of
+its own they go in as the middle keys do (its patch's octave on them too); in one that has its own OCTAVE buttons
+they follow its octave, which it tells the host (or which the host takes from the notes its keys ask for). A module's own manual applies to the rest (CS-1's pages, FM-1 SID's
 editor, ...): where it says KNOB1..4, those are K5..K8 here.
 
+OPTIONS has the FM-1's lines with **PADS** in place of MIDI THRU, and **PEDAL** and **PROG CHG** after TRANSPOSE
+(PROG CHG OFF: a program change from USB-MIDI or BLE-MIDI no longer changes the module's preset; ON by default).
+
 A module can use the pad lights as a beat indicator. The module chooses which pads to light, and a pad still
-shows its normal press color while you hold it. Changing modules clears the indicator.
+shows its normal press color while you hold it. Changing modules clears the indicator. A module can also give
+any pad any color (`HB_PAD_RGB` in `firmware/dock/hb_module.h`, found with `hb_pad_rgb()`): a pad with its own
+color shows a press in that hue, brighter with the velocity.
 
 **Scintilla** uses the SMK's own buttons: **FADER BANK** picks what the four faders do: PLAY (cutoff, resonance,
 release, attack), FILTER ENV and AMP ENV (A, D, S, R), MIX (OSC 1, OSC 2, noise, envelope amount); its LED is lit off
@@ -94,8 +102,11 @@ when one), or opens the LAYERS page of a single one. **<** and **>** step throug
 ## Added modules
 
 The same `.dock` files as on the FM-1. The SMK-37's flash has room for added modules in two areas around its
-protected calibration: 288 KiB (from `0x70000`) and 128 KiB (from `0xC2000`). A module needs one of them whole: FM-1
-SID (268 KiB) and AMB-1 (76 KiB) fit together; FoMni (139 KiB) fits in the first area, not beside FM-1 SID.
+protected calibration: 288 KiB (from `0x70000`) and 128 KiB (from `0xC2000`), plus the room the package's built-in
+synths leave below `0x70000`: on a Pro 440 KiB in all with the normal package (24 KiB below), 604 with `-digital`, 648
+with `-klingklang` and 760 with `-empty` (344 KiB below). A module needs one of these pieces whole: FM-1 SID (268 KiB)
+and AMB-1 (76 KiB) fit together; FoMni (139 KiB) fits in the first area, not beside FM-1 SID. The page's meter shows the
+largest free piece.
 
 ## BLE-MIDI
 
@@ -110,9 +121,9 @@ update's staging. So fm1-dock copies the calibration out of it **at its first st
 there, and keeps the copy with its settings (the log says `BLE: the radio's trims kept`). It looks in the whole
 region: where the stock firmware keeps its store on a unit is not measured.
 
-So install fm1-dock **from the stock firmware**, after the stock firmware has run at least once: then the calibration is
-there. If the keyboard ran another firmware that wrote over that region, BLUETOOTH says **NO CAL**: install the stock
-firmware with M-Vave's updater, switch the keyboard on once, then install fm1-dock again.
+If there is no calibration to copy (the keyboard ran another firmware that wrote over that region, or the stock
+firmware never stored one), BLUETOOTH 2 starts the radio from the board's own constant trims instead (the log's rf cal
+source 3): it works without reinstalling the stock firmware (#210).
 
 What is known, and how (fm1-emu runs the stock firmwares of both on the same chip model):
 

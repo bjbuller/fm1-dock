@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Test hosts and module for HB_PAD_RGB (personal/pad-rgb), built by zvenson/fm1-build.
+name: pad-rgb
+on:
+  push:
+    paths: ["personal/pad-rgb/**", ".github/workflows/pad-rgb.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: sh personal/pad-rgb/build.sh
+      packages: build/fm1-dock*.fwsc

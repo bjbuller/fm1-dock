@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Brandon's SMK-37 Pro fm1-dock packages from upstream main (personal/pro-main), built by zvenson/fm1-build.
+name: pro-main
+on:
+  push:
+    paths: ["personal/pro-main/**", ".github/workflows/pro-main.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: sh personal/pro-main/build.sh
+      packages: build/fm1-dock*.fwsc

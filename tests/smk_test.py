@@ -3,17 +3,21 @@
 """fm1-dock on the M-Vave SMK-37 in fm1-emu (fm1-live, headless; its SMK-37 board from the package's identity):
   ./build.sh --board smk37 && tests/smk_test.py        (FM1_LIVE: an fm1-live that takes SMK-37 velocities, the
                                                        analog inputs `ms:aN:V` and FM1_USB_SEND=@file)
-  - boot: the unit's key curves read, the three modules of the package checked, BLUETOOTH OFF; a key plays the sine;
+  - boot: the unit's key curves read, the three modules of the package checked, no BLUETOOTH; a key plays the sine;
   - the radio's trims: stock's VM (as stock v016 writes it) anywhere in its region is found and copied into the
     settings at boot, at its start (0x9D000) and in its last sector (0xBF000);
   - keys: the middle 27 play as the FM-1's, the outer ones (C3, C6) as notes beyond them, with their velocity;
     CS-1 (picked with PATCH, K2 and SCALE) plays a hard key louder than a soft one;
+  - the outer keys into test modules (tests/modules/keytap, built with tools/hbmod.py): a synth with no panel gets
+    them in note() as the middle keys, on channel 1 also with MIDI CH 2; one with its own OCTAVE that asks for its
+    keys' notes but does not tell its octave gets them in that octave;
   - extras over USB-MIDI: the pads (notes 36..51, channel 10), a fader (CC 70), the mod wheel (CC 1), the pitch
     wheel (the bend, and back to the centre);
   - deploys over USB (the SMK-37 has no MIDI in jack): FM-1 SID into the first area (from 0x70000), AMB-1 into the
     second (from 0xC2000, above the calibration); the stock firmware's mapping marker goes first; both run; the
     protected ranges (the head, BTIF and the calibration, the stock resources, key_mac) are as they were;
-  - BLE-MIDI: FM-1 SID wrote over stock's VM; BLUETOOTH ON from the list starts the radio from the copy (as far as
+  - BLE-MIDI: none in a new flash; the BLUETOOTH add-on deployed over USB, OFF; FM-1 SID wrote over stock's VM;
+    BLUETOOTH ON from the list starts the radio from the copy (as far as
     fm1-emu goes: its start-up program against the emulator's BT registers, then advertising), and from boot after;
   - OCTAVE- held at power-on: the USB rescue, which answers the installers as an SMK-37 (SMK-37 Pro_000)."""
 import os
@@ -32,6 +36,7 @@ import hbdeploy  # noqa: E402
 import hbmod  # noqa: E402
 
 FWSC = SRC / "build" / "fm1-dock-smk37.fwsc"
+BLE_DOCK = SRC / "build" / "modules" / "ble.dock"
 DT = (0xB8000, 0xB9000)
 AREA1, AREA2 = (0x70000, 0xB8000), (0xC2000, 0xE2000)
 PROTECTED = [(0x0, 0x4000), (0xC0000, 0xC2000), (0xF4000, 0xFE000), (0xFF000, 0x100000)]
@@ -81,14 +86,16 @@ def peak(out):
 
 
 def usb_deploy(blob, t0=1500, gap=25):
-    """the deploy's frames over USB at times (ms): each DATA twice, as the computer sends again a chunk that was not
-    answered (the device takes one it has again); -> (FM1_USB_SEND entries, ms the COMMIT is in by). Sent blind, not
-    on the answers as tools/hbdeploy.py does: 15 ms a frame left no margin behind the stock marker's erase"""
+    """the deploy's frames over USB at times (ms): BEGIN and each DATA twice, as the computer sends again a frame that
+    was not answered (the device takes one it has again; a BEGIN again starts the same receive over); -> (FM1_USB_SEND
+    entries, ms the COMMIT is in by). Sent blind, not on the answers as tools/hbdeploy.py does: 15 ms a frame left no
+    margin behind the stock marker's erase. (A frame can be lost at an unlucky instant in fm1-emu: a BEGIN at 1259 ms
+    on 2d988dd's build, at 1500 ms once PROG CHG moved the code, so it goes twice too)"""
     out, t = [], t0
     for i, (cmd, payload) in enumerate(hbdeploy.deploy_frames(blob)):
         if cmd == hbdeploy.COMMIT:
             t += 400
-        for _ in range(2 if cmd == hbdeploy.DATA else 1):
+        for _ in range(2 if cmd in (hbdeploy.DATA, hbdeploy.BEGIN) else 1):
             out.append(f"{t}:{hbdeploy.frame(cmd, i, payload).hex()}")
             t += 600 if cmd == hbdeploy.BEGIN else gap
     return out, t + 3000
@@ -126,10 +133,11 @@ def states(log, what):
 
 
 def toggle(at):
-    """BLUETOOTH from the list: PATCH held (HOME, past a module's own panel), K2 (SELECT) down to its last line,
-    SCALE (SEL), PATCH: at .. at + 2950 ms"""
+    """BLUETOOTH in OPTIONS: PATCH held (HOME, past a module's own panel), K2 (SELECT) down to the list's last line
+    (BLUETOOTH), SCALE twice (its page: ON), PATCH twice (OPTIONS, then the module): at .. at + 3650 ms"""
     return [f"{at}:patch", f"{at + 1800}:patch^", f"{at + 2100}:e1:40", f"{at + 2600}:scale", f"{at + 2650}:scale^",
-            f"{at + 2900}:patch", f"{at + 2950}:patch^"]
+            f"{at + 2900}:scale", f"{at + 2950}:scale^", f"{at + 3200}:patch", f"{at + 3250}:patch^",
+            f"{at + 3600}:patch", f"{at + 3650}:patch^"]
 
 
 def planted(src, at):
@@ -139,6 +147,21 @@ def planted(src, at):
     dst = src.with_name(f"vm{at:x}.bin")
     dst.write_bytes(bytes(f))
     return dst
+
+
+def built(d):
+    """a test module built with tools/hbmod.py: its .dock"""
+    env = dict(os.environ, JIELI_TOOLCHAIN=os.environ.get("JIELI_TOOLCHAIN", str(Path.home() / ".jieli" / "toolchain")))
+    r = subprocess.run([sys.executable, str(SRC / "tools" / "hbmod.py"), str(d)], capture_output=True, text=True, cwd=SRC,
+                       env=env)
+    if r.returncode:
+        raise SystemExit(f"hbmod {d}: {r.stdout}{r.stderr}")
+    return (SRC / "build" / "modules" / f"{Path(d).name}.dock").read_bytes()
+
+
+def logged(log, what):
+    """the values the host's log has for '<what> <hex>', in order"""
+    return [int(v, 16) for v in re.findall(rf"^\s*\d+ {what} ([0-9a-f]{{8}})\s*$", log, re.M)]
 
 
 def notes(usb_out):
@@ -193,8 +216,8 @@ def main():
         out, log, _ = live(1500, ["900:k12"], flash)
         check("curves", "SMK-37: the factory key curves" in log, "the unit's key curves read (USRTRIM, 0xC1000)")
         check("modules", sum("slot ok" in ln for ln in log.splitlines()) == 3, "CS-1, Scintilla and OberVave checked")
-        check("ble", states(log, "BLE") == ["OFF"] and "BLE: no radio trims" in log,
-              f"HX checked, BLUETOOTH {states(log, 'BLE')}; no stock VM in a new flash")
+        check("no ble", not states(log, "BLE") and "BLE: no BLUETOOTH add-on" in log,
+              "BLUETOOTH is an add-on: none in a new flash, nothing of HX runs")
         check("sine", peak(out) > 1000, f"a middle key plays the sine (peak {peak(out)})")
         base = flash.read_bytes()
 
@@ -282,6 +305,41 @@ def main():
         ns = [n[:4] for n in notes(usb)]
         check("channel held", ns == ["9030", "8030"], f"C3 held while MIDI CH goes to 2: {ns}")
 
+        print("the outer keys into a synth's own entries (tests/modules/keytap)")
+        kt = flash.with_name("kt.bin")
+        sel = lambda name: [f"900:{hbdeploy.frame(hbdeploy.SELECT, 7, hbdeploy.name24(name)).hex()}"]   # (over USB)
+        docks = [built(SRC / "tests" / "modules" / d) for d in ("keytap", "keytapask")]
+        ktbase = {}
+        for name, pre in (("", []), (" MIDI CH 2", ch)):   # (MIDI CH set from the sine's list, then the two deployed)
+            kt.write_bytes(base)
+            if pre:
+                live(5500, pre, kt)
+            for d, blob in zip(("keytap", "keytapask"), docks):
+                send, ms = usb_deploy(blob)
+                _, _, usb = live(ms, [], kt, usb=send)
+                check(f"deploy {d}{name}", committed(usb) == "done", f"COMMIT {committed(usb)}")
+            ktbase[name] = kt.read_bytes()
+        # a synth with no keys of its own: C3 as the middle keys, into its note() on channel 1, whatever MIDI CH (out
+        # on MIDI CH's)
+        for name, c in (("", "0"), (" MIDI CH 2", "1")):
+            kt.write_bytes(ktbase[name])
+            _, log, usb = live(3600, ["2000:k0@100", "2200:k0^", "2600:k12@100", "2800:k12^"], kt, usb=sel("KEYTAP"))
+            got = logged(log, "keytap note"), logged(log, "keytap midi")
+            out = [n[:4] for n in notes(usb) if n.startswith("9")]
+            check(f"outer note(){name}", "started 00000004" in log and got == ([0x30, 0x3C], [])
+                  and out == [f"9{c}30", f"9{c}3c"],
+                  f"C3 and F3 into KEYTAP's note() as ch << 8 | key: {[hex(x) for x in got[0]]}, into its midi(): "
+                  f"{[hex(x) for x in got[1]]}; out {out}")
+        # a synth that plays its own keys and asks for their notes, and does not tell its octave: C3 goes on from the
+        # note its key asked for (OCTAVE+ in it: F3 asks for 65, C3 plays 60)
+        kt.write_bytes(ktbase[""])
+        _, log, usb = live(4000, ["1800:octave+", "1900:octave+^", "2300:k12@100", "2500:k12^", "2900:k0@100", "3100:k0^"], kt,
+                           usb=sel("KEYTAP2"))
+        got = logged(log, "keytap key"), logged(log, "keytap midi")
+        check("outer asked octave", "started 00000005" in log and got == ([0x48], [0x903C]),
+              f"OCTAVE+ in KEYTAP2: F3 asked {[hex(x) for x in got[0]]}, C3 into its midi() {[hex(x) for x in got[1]]} "
+              "(0x903c: note 60)")
+
         print("the pads (OPTIONS, PADS)")
         def pads(name, clicks, ev, ms=6200):
             """PADS `clicks` on from NOTES (K2... SCALE), then the events; -> the notes out, and the sine's peak"""
@@ -338,12 +396,17 @@ def main():
 
         print("CS-1's velocity")
         pick = ["900:patch", "1000:patch^", "1400:e1:2", "1900:scale", "2000:scale^"]
-        soft = peak(live(2900, pick + ["2400:k12@15"], flash)[0])
-        hard = peak(live(2900, pick + ["2400:k12@127"], flash)[0])
+        fl = flash.with_name("vel.bin")         # (a pick is kept as the module starts: the runs after start as before)
+        fl.write_bytes(base)
+        soft = peak(live(2900, pick + ["2400:k12@15"], fl)[0])
+        fl.write_bytes(base)
+        hard = peak(live(2900, pick + ["2400:k12@127"], fl)[0])
         check("velocity", hard > soft * 1.3 > 0, f"a hard key louder than a soft one ({hard} > {soft})")
 
         print("Scintilla's SMK buttons")
-        scintilla(flash)
+        fl = flash.with_name("sc.bin")          # (its pick is kept: the deploys below start from the sine, as before)
+        fl.write_bytes(flash.read_bytes())
+        scintilla(fl)
 
         print("deploys over USB")
         f = bytearray(flash.read_bytes())
@@ -371,7 +434,13 @@ def main():
 
         print("BLE-MIDI")
         gone = after[0x9D000:0x9D000 + len(SMK_VM)] != SMK_VM
-        out, log, _ = live(6500, toggle(900) + ["4800:k12", "5500:k12^"], flash)
+        send, ms = usb_deploy(BLE_DOCK.read_bytes())               # (added as the page adds it: the unit restarts)
+        _, _, usb = live(ms, [], flash, usb=send)
+        st = committed(usb)
+        _, log, _ = live(1500, [], flash)
+        check("ble", st == "done" and states(log, "BLE") == ["OFF"],
+              f"BLUETOOTH added over USB (COMMIT {st}): HX checked, BLUETOOTH {states(log, 'BLE')}")
+        out, log, _ = live(7000, toggle(900) + ["4800:k12", "5500:k12^"], flash)   # (written as the list is left)
         check("ble on", gone and states(log, "BLE set") == ["ON"] and peak(out) > 100,
               f"stock's VM written over ({gone}); BLUETOOTH ON from the list: {states(log, 'BLE set')} (the radio's "
               f"start-up ran, from the copy); the module plays on (peak {peak(out)})")

@@ -6,7 +6,7 @@ Where fm1-dock is going, in the order it is planned. What is done is in the
 ## Now: 1.0 (released 2026-11-25)
 
 Every synth is an add-on: 30 in the catalog and eight effects, with up to 744 KiB for add-ons on an FM-1 (the
-Empty dock). Presets in a file, `.syx` for FM6 and PROPHET, data packs, the SMK-37's own keys and pads, MIDI clock
+Empty dock; 780 KiB in 1.2). Presets in a file, `.syx` for FM6 and PROPHET, data packs, the SMK-37's own keys and pads, MIDI clock
 and transport, and the newer FM-1s' display. Played on a real FM-1 and SMK-37. The plans of 0.8 and 0.9 (the open
 dock, the packs, the room) are done; the [releases](https://github.com/joakimeriksson/fm1-dock/releases) say what
 each version brought.
@@ -31,7 +31,7 @@ play it on an FM-1, publish it with the page.
    recently. Each rebuilt with its `take.py`, played on a real FM-1 and checked for the room and the CPU.
 2. **The page shows what is stale**: a card says "on your unit: 0.2, in the catalog: 0.6.1", with an Update
    button, so nobody finds out by reading an issue. It needs the installed module's version from the unit.
-3. **Say which commit a module is built from** for every entry (CS-1 and OberVave do not yet), so the next check
+3. **Say which commit a module is built from** for every entry (CS-1 does not yet; OberVave does from 4.0, f90e541), so the next check
    is a script and not a search.
 
 ## Later
