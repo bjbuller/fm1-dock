@@ -19,6 +19,6 @@ jobs:
       build: |
         python3 tools/hbmod.py modules/b3
         python3 tools/hbmod.py --info build/modules/b3.dock; ls -l build/modules/b3.dock
-        cp build/modules/b3.dock build/modules/b3organ-0.8.1.dock
+        if [ "$GITHUB_REF_TYPE" = tag ]; then cp build/modules/b3.dock "build/modules/$GITHUB_REF_NAME.dock"; else cp build/modules/b3.dock build/modules/b3organ-test.dock; fi
       test: bash tests/b3_check.sh
-      packages: build/modules/b3organ-0.8.1.dock
+      packages: build/modules/b3organ-*.dock
