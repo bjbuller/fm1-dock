@@ -41,7 +41,7 @@ def pick(name):
     return f"700:8,750:8^,900:e6:{idx},1100:8,1150:8^"
 
 
-O_CC7, O_MASTER_CC7, O_CH, O_LOCAL, O_EQ, O_KNOBS, O_AT, O_FX, O_THRU, O_TR, O_ABOUT = range(11)   # the OPTIONS lines (dock.c), past the
+O_CC7, O_MASTER_CC7, O_CH, O_LOCAL, O_EQ, O_KNOBS, O_AT, O_FX, O_THRU, O_TR, O_PC, O_ABOUT = range(12)   # the OPTIONS lines (dock.c), past the
 # list's modules; then BLUETOOTH, the last
 ACC = (180, 140, 255)                   # dock.c C_ACC, as the panel shows it (RGB565)
 
@@ -244,6 +244,84 @@ def brightness(s, t0, t1):
     return (sum(v * v for v in d) / max(1, len(d))) ** 0.5 / max(1.0, (sum(v * v for v in x) / max(1, len(x))) ** 0.5)
 
 
+def flat_tops(s, t0, t1, at=32000):
+    """runs of three or more equal samples at |x| >= at in one channel between t0 and t1 s: a clipped top"""
+    n = 0
+    for c in (0, 1):
+        x = s[int(t0 * 44100) * 2 + c:int(t1 * 44100) * 2:2]
+        n += sum(1 for i in range(len(x) - 2) if abs(x[i]) >= at and x[i] == x[i + 1] == x[i + 2] and
+                 (i == 0 or x[i - 1] != x[i]))
+    return n
+
+
+def loop_err(s, t0, t1, lag):
+    """how far the left channel between t0 and t1 s is from repeating itself after lag frames: the RMS of the
+    difference over the RMS (0: an exact loop of that length)"""
+    x = s[int(t0 * 44100) * 2:int(t1 * 44100) * 2:2]
+    d = [b - a for a, b in zip(x, x[lag:])]
+    return (sum(v * v for v in d) / max(1, len(d))) ** 0.5 / max(1.0, (sum(v * v for v in x) / max(1, len(x))) ** 0.5)
+
+
+def hyp_cases():
+    # HYP-1 plays by itself once its boot cards are over (~3.2 s); PRESETS a click each 3 s takes every piece in turn
+    # (the tenth back to the first), PLAY rests it at the end (its echo and plate ring on a while). Generative, so the
+    # level check is the module's own: each piece's peak and its clipped tops (runs of equal samples at full scale)
+    k = pick("HYP-1") + "".join(f",{5000 + 3000 * i}:e6:1" for i in range(10)) + ",35000:12,35100:12^"
+    s, log = run("hyp", k, 40000)
+    worst = float(log.split("worst ")[1].split("(")[1].split(" %")[0])
+    pk = [peak(s, 5.5 + 3 * i, 7.8 + 3 * i) for i in range(10)]
+    clip = [flat_tops(s, 5.5 + 3 * i, 7.8 + 3 * i) for i in range(10)]
+    check("hyp", "hyp: HYP-1" in log and peak(s, 0.0, 1.0) == 0 and
+          min(peak(s, t, t + 1.0) for t in range(4, 34)) > 1000 and peak(s, 38.5, 39.5) < peak(s, 30.0, 34.0) // 4
+          and " 0 overruns" in log and worst < 75 and max(pk) < 32767 and sum(clip) == 0,
+          f"HYP-1 plays its ten pieces by itself (peaks {min(pk)}..{max(pk)}, {sum(clip)} clipped tops), PLAY rests "
+          f"it; worst {worst} % of a block")
+    # HOME held: the module list; HOME again: back to HYP-1 as it was (stopped with PLAY first: it stays stopped, no
+    # boot cards again, which would start the music when they end)
+    k = pick("HYP-1") + ",4500:12,4600:12^,6000:8,7700:8^,8200:8,8300:8^"
+    s, log = run("hyp_home", k, 14000)
+    check("hyp_home", "FAULT" not in log and peak(s, 3.0, 4.2) > 1000 and peak(s, 12.5, 13.8) < peak(s, 3.0, 4.2) // 8,
+          f"HYP-1: HOME to the module list and back, stopped it stays stopped (peak {peak(s, 12.5, 13.8)} after, "
+          f"{peak(s, 3.0, 4.2)} playing)")
+    # MIDI in the DIN jack: a channel 1 note takes its note out of the scale (the line changes from then on); clock
+    # stop rests it; start and 24 ticks a beat at 100 BPM take it on that clock
+    k = pick("HYP-1")
+    a, _ = run("hyp_plain", k, 9000)
+    for case, more in (("hyp_midi_note", ",6000:m904364,6100:m804300"), ("hyp_midi_stop", ",6000:mfc"),
+                       ("hyp_midi_clock", ",6000:mfa" + "".join(f",{6000 + 25 * i}:mf8" for i in range(120)))):
+        b, log = run(case, k + more, 9000)
+        n = int(5.6 * 44100) * 2
+        first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a)) / 88200
+        after = peak(b, 8.0, 8.8) < peak(a, 8.0, 8.8) // 4 if case == "hyp_midi_stop" else peak(b, 8.0, 8.8) > 1000
+        check(case, "FAULT" not in log and a[:n] == b[:n] and 5.6 < first < 6.6 and after,
+              f"HYP-1: MIDI {case[9:]} changes it from {first:.2f} s (peak {peak(b, 8.0, 8.8)} after, "
+              f"{peak(a, 8.0, 8.8)} without)")
+    # FX, F3 held: Rpt 1/2, too long for the module's 0.5 s ring at any tempo it has (70..190 BPM), so it loops the
+    # last quarter beat and keeps looping it; it used to engage again each sixteenth (take.py's fix). The loop's
+    # length found in the sound (the piece the power-on picked sets the tempo), then a sixteenth's must not loop
+    s, _ = run("hyp_rpt", k + ",5000:2,5100:2^,5500:14,7500:14^", 8000)
+    lag = min(range(13900, 37900, 25), key=lambda n: loop_err(s, 5.6, 7.0, n))
+    lag = min(range(lag - 25, lag + 26), key=lambda n: loop_err(s, 5.6, 7.0, n))
+    q, x16 = loop_err(s, 5.6, 7.0, lag), loop_err(s, 5.6, 7.0, lag // 4)
+    check("hyp_rpt", q < 0.1 and x16 > 0.5, f"HYP-1's Rpt 1/2 loops a quarter beat at {44100 * 60 / lag:.0f} BPM "
+          f"({q:.2f} from that loop, {x16:.2f} from a sixteenth's)")
+    # Global (GLO), SAVE: the piece playing stored in its bank (project.c bank_t: "HYP2", format, npar, saved bits)
+    # in the module's flash bank; at the next power-on (HYP-1 again, the last module) it loads back
+    flash = OUT / "hyp_flash.bin"
+    flash.unlink(missing_ok=True)
+    fw = ("--fwsc", str(SRC / "build" / "fm1-dock.fwsc"), "--flash", str(flash))
+    run("hyp_fresh", pick("HYP-1"), 4500, extra=fw)
+    fresh = (OUT / "hyp_fresh" / "ram.bin").read_bytes()
+    run("hyp_save", "4500:7,4600:7^,5500:9,5600:9^", 9000, extra=fw)
+    _, log = run("hyp_saved", "", 4000, extra=fw)
+    ram = (OUT / "hyp_saved" / "ram.bin").read_bytes()
+    at = fresh.find(b"HYP2")
+    saved = lambda r: struct.unpack_from("<H", r, at + 10)[0] if at >= 0 else 0
+    check("hyp_saved", "hyp: HYP-1" in log and at >= 0 and saved(fresh) == 0 and saved(ram) != 0 and
+          b"HYP2" in flash.read_bytes(), f"HYP-1's Global SAVE: the piece in its bank after a power-off "
+          f"(saved {saved(ram):#x})")
+
+
 def prophet_cases():
     """PROPHET: Melodee's Prophet-5 engine (modules/prophet)"""
     import hbdeploy
@@ -298,7 +376,7 @@ def fmini_cases():
     # MINI LEAD (F001, LEGATO): a key sounds, silent before, and stops
     s, log = run("fmini", pick("FMINI-1") + ",1800:21,2800:21^", 4200)
     worst = float(log.split("worst ")[1].split("(")[1].split(" %")[0])
-    check("fmini", "fmini: FMini-1 2.5.13, patches 000000c8" in log and peak(s, 0.0, 1.5) == 0 and
+    check("fmini", "fmini: FMini-1 2.6.0, patches 000000c8" in log and peak(s, 0.0, 1.5) == 0 and
           peak(s, 1.9, 2.7) > 1000 and peak(s, 3.9, 4.1) < peak(s, 1.9, 2.7) // 20 and " 0 overruns" in log,
           f"FMINI-1 plays MINI LEAD on a key and stops; worst {worst} % of a block")
 
@@ -337,11 +415,12 @@ def fmini_cases():
           f"ladder ({b[4]:.2f} -> {b[5]:.2f})")
 
     # the arpeggiator: SINE SOLO (its TEMPO 120), ARP on (the ARP button: UP, 1/16, one octave), C4 and G4 held: the two
-    # notes in turn, a step each 125 ms; with HOLD (CC 60) the arpeggio goes on after the keys are let go
+    # notes in turn, a step each 125 ms; with HOLD (CC 60) the arpeggio goes on after the keys are let go. Its sends at 0
+    # (CC 91, 94, 93): FMini-1 2.6.0's delay and reverb tail would be heard after the keys (about 11 % of the arpeggio)
     def steps(t, t0, t1):
         f = [upward(t, t0 + 0.125 * i + 0.02, t0 + 0.125 * i + 0.06) for i in range(int((t1 - t0) / 0.125))]
         return sum(1 for x in f if abs(x - 261.6) < 40), sum(1 for x in f if abs(x - 392) < 50), f
-    m = pick("FMINI-1") + ",1300:mc004,1500:10,1550:10^,1800:m903c64,1800:m904364,3300:m803c00,3300:m804300"
+    m = pick("FMINI-1") + ",1300:mc004,1400:mb05b00,1420:mb05e00,1440:mb05d00,1500:10,1550:10^,1800:m903c64,1800:m904364,3300:m803c00,3300:m804300"
     s, log = run("fmini_arp", m, 4200)
     lo, hi, f = steps(s, 1.9 - 0.2, 3.1 - 0.2)    # (the WAV starts ~0.2 s after boot)
     after = rms_left(s, 3.6 - 0.2, 4.0 - 0.2)
@@ -392,7 +471,7 @@ def atek_cases():
     """ATEK303: Animatek's acid machine (modules/atek303): its effects on the second core, on core 0 without it"""
     s, log = run("atek303", pick("ATEK303") + ",2000:12,2050:12^", 5000)
     worst = float(log.split("worst ")[1].split("(")[1].split(" %")[0])
-    check("atek303", "atek303: ATEK303 1.2" in log and peak(s, 0.0, 1.8) == 0 and peak(s, 2.5, 5.0) > 1000 and
+    check("atek303", "atek303: ATEK303 1.6.1" in log and peak(s, 0.0, 1.8) == 0 and peak(s, 2.5, 5.0) > 1000 and
           " 0 overruns" in log and worst < 85, f"ATEK303: PLAY starts its pattern; worst {worst} % of a block")
     s, log = run("atek303_key", pick("ATEK303") + ",2000:21,3500:21^", 4000)
     check("atek303_key", peak(s, 0.0, 1.8) == 0 and peak(s, 2.1, 3.4) > 1000 and " 0 overruns" in log,
@@ -558,6 +637,43 @@ def keys_cases():
           f"three families, three sounds (brightness {', '.join(f'{x:.2f}' for x in b)}, RMS {', '.join(f'{x:.0f}' for x in r)})")
 
 
+def prog_chg_cases():
+    """OPTIONS, PROG CHG (#214), in CS-1 (a program change picks one of its sounds)"""
+    # set on the sine (SEL twice for ON: OFF, then ON again), then CS-1 picked; ON (as it was) a program change into
+    # the DIN jack picks another sound; OFF the note sounds as with none sent; OFF is kept over a power-on (the
+    # settings written once quiet, CS-1 started again as the last module). A DIN note's sound, against the same
+    # with no program change, all at the same times (fm1-emu is deterministic)
+    idx, n_mods = 1 + [n for n, _, _ in slots()].index("CS-1"), 1 + len(slots())
+    def opt(n):                                 # (options() gives a turn 100 ms; past MIDI THRU its clicks take longer)
+        return ",".join([f"700:8", "750:8^", f"900:e6:{n_mods + O_PC}"] +
+                        [f"{1400 + 100 * i}:3,{1450 + 100 * i}:3^" for i in range(n)] + ["1700:8", "1750:8^"])
+    end = 1750
+    def script(n, pc):
+        return (opt(n) + f",{end + 200}:8,{end + 250}:8^,{end + 400}:e6:{idx},{end + 600}:8,{end + 650}:8^" +
+                (f",{end + 2000}:mc007" if pc else "") + f",{end + 2400}:m903c64,{end + 3100}:m803c00")
+    def sound(s, at):
+        t0 = at / 1000 - 0.2 + 0.05             # (the WAV starts ~0.2 s after boot)
+        return brightness(s, t0, t0 + 0.4), rms_left(s, t0, t0 + 0.4)
+    same = lambda a, b: abs(a[0] - b[0]) < 0.01 * max(a[0], b[0]) and abs(a[1] - b[1]) < 0.02 * max(a[1], b[1])
+    f = lambda x: f"{x[0]:.3f}/{x[1]:.0f}"
+    res = {}
+    for case, n, pc in (("prog_chg_ref", 0, 0), ("prog_chg_on", 2, 1), ("prog_chg_off", 1, 1)):
+        s, _ = run(case, script(n, pc), end + 3300)
+        res[case] = sound(s, end + 2400)
+    ref, on, off = res["prog_chg_ref"], res["prog_chg_on"], res["prog_chg_off"]
+    with tempfile.TemporaryDirectory() as wd:
+        fl, fl2 = Path(wd) / "flash.bin", Path(wd) / "flash2.bin"
+        run("prog_chg_save", opt(1), end + 2500, extra=("--flash", str(fl)))
+        fl2.write_bytes(fl.read_bytes())
+        pk = pick("CS-1")
+        s, log = run("prog_chg_kept", pk + ",2500:mc007,3000:m903c64,3700:m803c00", 4000, extra=("--flash", str(fl)))
+        s2, _ = run("prog_chg_kept_ref", pk + ",3000:m903c64,3700:m803c00", 4000, extra=("--flash", str(fl2)))
+        kept, kref = sound(s, 3000), sound(s2, 3000)
+    check("prog_chg", ref[1] > 300 and not same(on, ref) and same(off, ref) and "cs1: CS-1" in log and
+          same(kept, kref),
+          f"PROG CHG: ON a program change changes CS-1's sound (brightness/RMS {f(on)} against {f(ref)} with none); "
+          f"OFF it is dropped ({f(off)}); still OFF after a power-on ({f(kept)} against {f(kref)})")
+
 def main():
     names = [n for n, _, _ in slots()]
     print(f"slots: {', '.join(names)}")
@@ -586,7 +702,7 @@ def main():
     ver = (re.findall(r"fm1-dock (\S+) boot", log) or ["?"])[-1]
     x0, x1 = acc_span("about", 28, 44)
     _, _ = run("about_back", at + ",1500:8,1550:8^", 2000)
-    y = 44 + O_ABOUT * 15                   # (dock.c OPT_Y)
+    y = 44 + min(O_ABOUT, 10) * 15          # (dock.c OPT_Y; eleven lines, OPT_ROWS: past them the list scrolls)
     b0, b1 = acc_span("about_back", y, y + 18)
     n = len(f"fm1-dock {ver}") + (10 if "." in ver else 0)   # (a release's: " (abc1234)" after it)
     check("about", re.fullmatch(r"\d\.\d(\.\d)?|[0-9a-f]{7}\+?|unknown", ver) is not None and x0 >= 2 and
@@ -778,6 +894,9 @@ def main():
               and worst < 75, f"DUB-1 plays by itself, a key changes its scale (pool {pool:#x}), PLAY rests it; "
               f"worst {worst} % of a block")
 
+    if "HYP-1" in names:
+        hyp_cases()
+
     if "PROPHET" in names:
         prophet_cases()
 
@@ -810,6 +929,8 @@ def main():
         niagara_cases()
     if "KEYS" in names:
         keys_cases()
+    if "CS-1" in names:
+        prog_chg_cases()
     if "ARTIHIVE" in names:
         # DRONE: silent until PLAY, which starts all eight drones (four FM pairs, the delay, the compressor);
         # POLY (HOME on its first page): an eight-note chord on the keys; a MIDI note latches voice 4 (60 & 7)
@@ -1018,7 +1139,7 @@ def main():
             d = fx_run("fx_delay", "", 6000, mod("fxdelay"), 4200)
             c = fx_run("fx_chorus", "", 6000, mod("fxchorus"), 4200)
             keys, t = options([(O_FX, 2)])                # (its page; SEL: after CHORUS, the last, OFF)
-            o = fx_run("fx_off", keys + f",{t + 150}:8,{t + 200}:8^", t + 2200, note=t + 500)
+            o = fx_run("fx_off", keys + f",{t + 150}:8,{t + 200}:8^", t + 3700, note=t + 500)   # (kept once quiet 1.5 s)
             keys, t = options([(O_FX, 2)])                # (SEL again: the first of them, DELAY)
             fx_run("fx_next", keys + f",{t + 150}:8,{t + 200}:8^", t + 4200)   # (and time for the settings to be kept)
             r = fx_run("fx_kept", "", 3200, note=1300)
