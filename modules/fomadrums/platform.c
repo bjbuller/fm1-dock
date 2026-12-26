@@ -1,0 +1,450 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* FOMADRUMS on fm1-dock: the module's descriptor, and foma's platform calls (fm1.h) on the host's table.
+ *
+ *   the screen    a framebuffer of the whole screen (HB_F_SCREEN: all of it is the module's); what changed goes to
+ *                 the host's blit after each pass of loop(), as foma's fm1.c sends it. Drawing and text as foma's
+ *                 common.c, with its fonts
+ *   the panel     HB_F_PANEL: every key and button is an event (ui()); a pass of loop() sees what happened since the
+ *                 one before, as foma's button_pressed() does. The SMK-37's own four buttons too (HB_F_XBTN)
+ *   the pads      an SMK-37's pads come as notes 36..51 on channel 10; their lights are HB_LED_PAD's three states
+ *   MIDI          in: a queue for loop(); clock and transport to clock.inc, in the audio interrupt (HB_F_MIDI_RT).
+ *                 Out: a queue too, sent from the main loop (audio() queues what it sends)
+ *   the song      the module's flash banks 1 and 2 (song_t is ~10 KiB); SAVE only when stopped
+ *   the kits      the data pack FOMAKIT (tools/fomakit.py), found by name
+ *
+ * The app (main.c) runs from draw(): setup() once in init(), then loop() every time the host draws. */
+#include "groove.h"
+#include "hb_module.h"
+
+static const hb_host_t *H;
+uint8_t board_smk;
+
+void *memcpy(void *d, const void *s, unsigned n); /* (modules/lib/hb_lib.c) */
+void *memset(void *d, int c, unsigned n);
+
+/* ---- time */
+uint32_t millis(void) { return H->ms(); }
+uint32_t micros(void) { return H->ticks() / 24u; }
+
+/* ---- the panel: events as they come (ui()), and what a pass of loop() sees */
+static uint32_t in_keys, in_btns;                  /* held now */
+static uint32_t ev_kdown, ev_kup, ev_bdown, ev_bup; /* since the last pass */
+static int32_t ev_enc[ENC_COUNT];
+static uint32_t ps_kdown, ps_kup, ps_bdown, ps_bup; /* this pass's */
+static int32_t ps_enc[ENC_COUNT];
+static uint8_t key_vel[KEY_COUNT];
+static uint32_t ev_pads, ps_pads;
+static uint8_t pad_vel[PAD_COUNT];
+
+static void hb_ui(uint32_t ev, int32_t arg)
+{
+    uint32_t id = HB_EV_ID(ev);
+    switch (HB_EV_KIND(ev)) {
+    case HB_EV_KEY_DOWN:
+        if (id < KEY_COUNT) {
+            in_keys |= 1u << id;
+            ev_kdown |= 1u << id;
+            key_vel[id] = (uint8_t)(arg > 0 && arg < 128 ? arg : 100);
+        }
+        break;
+    case HB_EV_KEY_UP:
+        if (id < KEY_COUNT) {
+            in_keys &= ~(1u << id);
+            ev_kup |= 1u << id;
+        }
+        break;
+    case HB_EV_BTN_DOWN:
+        if (id < BTN_COUNT) {
+            in_btns |= 1u << id;
+            ev_bdown |= 1u << id;
+        }
+        break;
+    case HB_EV_BTN_UP:
+        if (id < BTN_COUNT) {
+            in_btns &= ~(1u << id);
+            ev_bup |= 1u << id;
+        }
+        break;
+    case HB_EV_ENC:
+        if (id < ENC_COUNT)
+            ev_enc[id] += arg;
+        break;
+    default:
+        break;
+    }
+}
+
+static void pass_begin(void)                       /* what loop() sees this pass */
+{
+    int e;
+    ps_kdown = ev_kdown, ps_kup = ev_kup, ps_bdown = ev_bdown, ps_bup = ev_bup, ps_pads = ev_pads;
+    ev_kdown = ev_kup = ev_bdown = ev_bup = ev_pads = 0;
+    for (e = 0; e < ENC_COUNT; e++) {
+        ps_enc[e] = ev_enc[e];
+        ev_enc[e] = 0;
+    }
+}
+
+uint32_t keys(void) { return in_keys; }
+int key_held(int k) { return k >= 0 && k < KEY_COUNT && (in_keys >> k & 1u); }
+int key_pressed(int k) { return k >= 0 && k < KEY_COUNT && (ps_kdown >> k & 1u); }
+int key_released(int k) { return k >= 0 && k < KEY_COUNT && (ps_kup >> k & 1u); }
+int key_velocity(int k) { return k >= 0 && k < KEY_COUNT && key_vel[k] ? key_vel[k] : 100; }
+uint32_t buttons(void) { return in_btns; }
+int button_held(int b) { return b >= 0 && b < BTN_COUNT && (in_btns >> b & 1u); }
+int button_pressed(int b) { return b >= 0 && b < BTN_COUNT && (ps_bdown >> b & 1u); }
+int button_released(int b) { return b >= 0 && b < BTN_COUNT && (ps_bup >> b & 1u); }
+int32_t encoder(int e) { return e >= 0 && e < ENC_COUNT ? ps_enc[e] : 0; }
+int pad_pressed(int p) { return p >= 0 && p < PAD_COUNT && (ps_pads >> p & 1u); }
+int pad_velocity(int p) { return p >= 0 && p < PAD_COUNT && pad_vel[p] ? pad_vel[p] : 100; }
+
+static int8_t fader_v[FADER_COUNT] = {-1, -1, -1, -1};
+int fader(int i) { return i >= 0 && i < FADER_COUNT ? fader_v[i] : -1; }
+
+/* ---- the LEDs: sent only when they change (and all of them again after the host's module list) */
+#define LED_N 64u                                  /* 0..13 buttons, 14..40 keys, 41.. the SMK's own (below) */
+static uint8_t led_want[LED_N], led_sent[LED_N];
+static uint8_t pad_want[PAD_COUNT], pad_sent[PAD_COUNT];
+static uint32_t led_id(uint32_t i) { return i < 41u ? i : HB_LED_XBTN(HB_BTN_KNOB_BANK + (i - 41u)); }
+void led_button(int b, int on)
+{
+    if (b >= 0 && b < 14)
+        led_want[b] = (uint8_t)(on != 0);
+    else if (b >= BTN_KNOB_BANK && b <= BTN_RIGHT)
+        led_want[41 + b - BTN_KNOB_BANK] = (uint8_t)(on != 0);
+}
+void led_key(int k, int on)
+{
+    if (k >= 0 && k < KEY_COUNT)
+        led_want[14 + k] = (uint8_t)(on != 0);
+}
+void pad_light(int p, int level)
+{
+    if (p >= 0 && p < PAD_COUNT)
+        pad_want[p] = (uint8_t)(level < 0 ? 0 : level > 2 ? 2 : level);
+}
+static void leds_send(int all)
+{
+    uint32_t i;
+    for (i = 0; i < 45u; i++)
+        if (all || led_want[i] != led_sent[i]) {
+            if (i >= 41u && !board_smk)
+                continue;
+            H->led(led_id(i), led_want[i]);
+            led_sent[i] = led_want[i];
+        }
+    for (i = 0; board_smk && i < PAD_COUNT; i++)
+        if (all || pad_want[i] != pad_sent[i]) {
+            H->led(HB_LED_PAD(i), pad_want[i]);
+            pad_sent[i] = pad_want[i];
+        }
+}
+
+/* ---- the screen: the framebuffer, pixels byte-swapped as the panel takes them; fb_y0..fb_y1 what changed */
+#include "font1.h"
+static uint16_t fb[SCREEN_W * SCREEN_H];
+static int fb_y0 = SCREEN_H, fb_y1 = 0;
+static inline uint16_t fb_swap(uint32_t c) { return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8)); }
+static void fb_dirty(int y0, int y1)
+{
+    if (y0 < fb_y0) fb_y0 = y0;
+    if (y1 > fb_y1) fb_y1 = y1;
+}
+static void fb_flush(void)
+{
+    if (fb_y0 < fb_y1)
+        H->blit(0, fb_y0, SCREEN_W, fb_y1 - fb_y0, fb + fb_y0 * SCREEN_W);
+    fb_y0 = SCREEN_H;
+    fb_y1 = 0;
+}
+
+void rect(int x, int y, int w, int h, uint16_t color)
+{
+    int x1 = x + w, y1 = y + h, i, j;
+    uint16_t c = fb_swap(color);
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x1 > SCREEN_W) x1 = SCREEN_W;
+    if (y1 > SCREEN_H) y1 = SCREEN_H;
+    if (x >= x1 || y >= y1)
+        return;
+    for (j = y; j < y1; j++)
+        for (i = x; i < x1; i++)
+            fb[j * SCREEN_W + i] = c;
+    fb_dirty(y, y1);
+}
+void clear(uint16_t color) { rect(0, 0, SCREEN_W, SCREEN_H, color); }
+void pixel(int x, int y, uint16_t color)
+{
+    if ((unsigned)x < SCREEN_W && (unsigned)y < SCREEN_H) {
+        fb[y * SCREEN_W + x] = fb_swap(color);
+        fb_dirty(y, y + 1);
+    }
+}
+void frame(int x, int y, int w, int h, uint16_t color)
+{
+    rect(x, y, w, 1, color);
+    rect(x, y + h - 1, w, 1, color);
+    rect(x, y, 1, h, color);
+    rect(x + w - 1, y, 1, h, color);
+}
+void line(int x0, int y0, int x1, int y1, uint16_t color)
+{
+    int dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1;
+    int dy = y1 > y0 ? y0 - y1 : y1 - y0, sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy, guard = 2000;
+    while (guard--) {
+        int e2 = 2 * err;
+        pixel(x0, y0, color);
+        if (x0 == x1 && y0 == y1)
+            break;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+static uint32_t font_glyph(int big, uint32_t ch)
+{
+    if (big && ch >= 'a' && ch <= 'z')
+        ch -= 32u;                                 /* the big font has capitals only */
+    if (ch < 32u || ch > (big ? 95u : 126u))
+        ch = '?';
+    return ch - 32u;
+}
+int text(int x, int y, const char *s, uint16_t color, int font)
+{
+    int big = font == FONT_BIG, h = big ? 32 : 16, w = big ? 16 : 8;
+    uint16_t c = fb_swap(color);
+    for (; *s; s++) {
+        uint32_t gi = font_glyph(big, (uint8_t)*s);
+        for (int gy = 0; gy < h; gy++) {
+            int py = y + gy;
+            if ((unsigned)py >= SCREEN_H)
+                continue;
+            uint32_t row = big ? FONT1_L[gi * 32u + (uint32_t)gy] : FONT1_S[gi * 16u + (uint32_t)gy];
+            for (int gx = 0; row; gx++, row <<= 1) {
+                int px = x + gx;
+                if (row >> (w - 1) & 1u && (unsigned)px < SCREEN_W)
+                    fb[py * SCREEN_W + px] = c;
+                row &= (1u << (w - 1)) - 1u;
+            }
+        }
+        fb_dirty(y < 0 ? 0 : y, y + h > SCREEN_H ? SCREEN_H : y + h);
+        x += w;
+    }
+    return x;
+}
+int text_width(const char *s, int font)
+{
+    int n = 0;
+    while (s[n])
+        n++;
+    return n * (font == FONT_BIG ? 16 : 8);
+}
+int text_height(int font) { return font == FONT_BIG ? 32 : 16; }
+
+/* ---- MIDI in: a queue for loop() (the pads and faders of an SMK-37 taken out first) */
+#define MQ 64u
+static uint32_t mq[MQ];
+static volatile uint32_t mq_r, mq_w;
+static void clock_in_rt(uint32_t st);
+static void hb_midi(uint32_t st, uint32_t d1, uint32_t d2)
+{
+    if (st >= 0xF8u) {                             /* clock and transport: the audio interrupt (HB_F_MIDI_RT) */
+        clock_in_rt(st);
+        return;
+    }
+    if (board_smk && (st == 0x99u || st == 0x89u) && d1 >= 36u && d1 <= 51u) {   /* a pad */
+        uint32_t p = d1 >= 44u ? d1 - 44u : d1 - 36u + 8u;
+        if (st == 0x99u && d2) {
+            ev_pads |= 1u << p;
+            pad_vel[p] = (uint8_t)d2;
+        }
+        return;
+    }
+    if (board_smk && (st & 0xF0u) == 0xB0u && d1 >= 70u && d1 <= 73u) {          /* a fader */
+        fader_v[d1 - 70u] = (int8_t)d2;
+        return;
+    }
+    if (mq_w - mq_r < MQ) {
+        mq[mq_w % MQ] = st | d1 << 8 | d2 << 16;
+        mq_w++;
+    }
+}
+int midi_read(uint8_t *st, uint8_t *d1, uint8_t *d2)
+{
+    uint32_t m;
+    if (mq_r == mq_w)
+        return 0;
+    m = mq[mq_r % MQ];
+    mq_r++;
+    *st = (uint8_t)m;
+    *d1 = (uint8_t)(m >> 8);
+    *d2 = (uint8_t)(m >> 16);
+    return 1;
+}
+/* out: one queue, written by audio() and loop() (each through its own end: audio()'s in the interrupt), sent by
+ * the main loop */
+#define OQ 128u
+static uint32_t oq_a[OQ], oq_l[OQ];
+static volatile uint32_t oqa_r, oqa_w, oql_r, oql_w;
+static volatile uint8_t in_audio;
+void midi_send(uint8_t st, uint8_t d1, uint8_t d2)
+{
+    uint32_t m = (uint32_t)st | (uint32_t)d1 << 8 | (uint32_t)d2 << 16;
+    if (in_audio) {
+        if (oqa_w - oqa_r < OQ) { oq_a[oqa_w % OQ] = m; oqa_w++; }
+    } else if (oql_w - oql_r < OQ) {
+        oq_l[oql_w % OQ] = m;
+        oql_w++;
+    }
+}
+static void midi_flush(void)
+{
+    while (oqa_r != oqa_w) {
+        uint32_t m = oq_a[oqa_r % OQ];
+        oqa_r++;
+        H->midi_send(m & 0xFFu, m >> 8 & 0x7Fu, m >> 16 & 0x7Fu);
+    }
+    while (oql_r != oql_w) {
+        uint32_t m = oq_l[oql_r % OQ];
+        oql_r++;
+        H->midi_send(m & 0xFFu, m >> 8 & 0x7Fu, m >> 16 & 0x7Fu);
+    }
+}
+
+/* ---- the clock (foma's, clock.inc) */
+#define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+#include "clock.inc"
+static uint32_t frames_out;                        /* frames rendered so far: the clock's time */
+static void clock_in_rt(uint32_t st) { clock_in(st, 1, frames_out); }
+
+/* ---- the song: banks 1 and 2 of the module's flash (fm1-dock's bank_save_n), up to HB_BANK_MAX bytes each */
+int settings_load(void *p, uint32_t n)
+{
+    uint8_t *b = p;
+    uint32_t at = 0, idx = 1;
+    if (!HB_HOST_HAS(H, bank_load_n))
+        return -1;
+    while (at < n) {
+        uint32_t k = n - at > HB_BANK_MAX ? HB_BANK_MAX : n - at;
+        if (H->bank_load_n(idx, b + at, k) != (int)k)
+            return -1;
+        at += k;
+        idx++;
+    }
+    return 0;
+}
+int settings_save(const void *p, uint32_t n)
+{
+    const uint8_t *b = p;
+    uint32_t at = 0, idx = 1;
+    if (!HB_HOST_HAS(H, bank_save_n))
+        return -1;
+    while (at < n) {
+        uint32_t k = n - at > HB_BANK_MAX ? HB_BANK_MAX : n - at;
+        if (H->bank_save_n(idx, b + at, k))
+            return -1;
+        at += k;
+        idx++;
+    }
+    return 0;
+}
+
+const uint8_t *pack_data(const char *name, uint32_t *n)
+{
+    *n = 0;
+    return HB_HOST_HAS(H, pack_find) ? (const uint8_t *)H->pack_find(name, n) : 0;
+}
+
+/* ---- sound helpers (foma's common.c) */
+int32_t sine(uint32_t phase)                       /* a refined parabola, ~0.1 % */
+{
+    int32_t x = (int32_t)phase >> 16, ax = x < 0 ? -x : x, y, ay;
+    y = (x * (32768 - ax)) >> 13;
+    ay = y < 0 ? -y : y;
+    y += ((((y * ay) >> 15) - y) * 7373) >> 15;
+    return y > 32767 ? 32767 : y < -32767 ? -32767 : y;
+}
+static const uint32_t INC_C9[12] = {815363807u, 863847862u, 915214929u, 969636441u, 1027294024u, 1088380105u,
+                                    1153098554u, 1221665363u, 1294309365u, 1371273005u, 1452813141u, 1539201906u};
+uint32_t note_inc(int note)
+{
+    note = note < 0 ? 0 : note > 127 ? 127 : note;
+    return INC_C9[note % 12] >> (10 - note / 12);
+}
+static uint32_t random_state = 0x1234567u;
+uint32_t random32(void)
+{
+    random_state ^= random_state << 13;
+    random_state ^= random_state >> 17;
+    random_state ^= random_state << 5;
+    return random_state;
+}
+void format_int(char *buf, int32_t v)
+{
+    char t[12];
+    int n = 0, i = 0;
+    uint32_t u = v < 0 ? (uint32_t)-v : (uint32_t)v;
+    do {
+        t[n++] = (char)('0' + u % 10u);
+        u /= 10u;
+    } while (u);
+    if (v < 0)
+        buf[i++] = '-';
+    while (n)
+        buf[i++] = t[--n];
+    buf[i] = 0;
+}
+
+/* ---- the module */
+static uint8_t started;
+static int hb_init(const hb_host_t *h)
+{
+    H = h;
+    board_smk = (uint8_t)(HB_HOST_HAS(h, board) && h->board == HB_BOARD_SMK37);
+    random_state ^= h->rand() | 1u;
+    if (!started) {                                /* (.bss is cleared before each init: always the first time) */
+        started = 1;
+        setup();
+    }
+    fb_dirty(0, SCREEN_H);
+    return 0;
+}
+static void hb_release(void) {}
+static void hb_note(uint32_t ch, uint32_t key, uint32_t vel) { hb_midi((vel ? 0x90u : 0x80u) | (ch & 15u), key & 127u, vel & 127u); }
+static void hb_cc(uint32_t ch, uint32_t num, uint32_t val) { hb_midi(0xB0u | (ch & 15u), num & 127u, val & 127u); }
+static void hb_render(int32_t *out, uint32_t n)
+{
+    in_audio = 1;
+    clock_block(n, frames_out);
+    audio(out, n);
+    frames_out += n;
+    in_audio = 0;
+}
+static void hb_draw(uint32_t full)
+{
+    if (full)
+        fb_dirty(0, SCREEN_H);
+    pass_begin();
+    loop();
+    fb_flush();
+    leds_send((int)full);
+    midi_flush();
+}
+
+static const hb_param_t PARAMS[1] = {{"LEVEL", 0, 127, 100}};
+HB_DESC = {
+    .abi = HB_ABI,
+    .name = "FOMADRUMS",
+    .init = hb_init,
+    .release = hb_release,
+    .note = hb_note,
+    .cc = hb_cc,
+    .render = hb_render,
+    .ui = hb_ui,
+    .draw = hb_draw,
+    .params = PARAMS,
+    .n_params = 0,
+    .flags = HB_F_SCREEN | HB_F_PANEL | HB_F_MIDI_RT | HB_F_XBTN,
+    .midi = hb_midi,
+};
