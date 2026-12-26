@@ -1831,13 +1831,29 @@ static void faders(void) {
   }
 }
 
-/* ---- the LEDs: the FM-1's keys (on PATTERN its steps, on MIX its mutes) and buttons; the SMK-37's pads. A pad has
- * three looks only (fm1-dock's: dark, amber, teal), so on PATTERN a step is teal and the playhead amber; elsewhere
- * the bottom row is the kit, amber the low drums (kicks, toms, congas) and teal the rest, each going dark for a
- * moment when its track plays, and the top row shows the track chosen in amber. A break's slices are
- * teal, the last one played amber */
+/* ---- the LEDs: the FM-1's keys (on PATTERN its steps, on MIX its mutes) and buttons; the SMK-37's pads, in the
+ * screen's own colors, the theme's:
+ *   steps     (PATTERN) each as its cell: its sound's color, dimmer the softer, the playhead bright; the beats faint
+ *   drums     the bottom row plays the tracks, each its label's color, bright for a moment when it sounds; the top row
+ *             picks one, the one chosen bright. A muted track is nearly dark
+ *   slices    a break's, the colors their steps have in the grid; the last one played brighter
+ * A host without colors (before HB_PAD_RGB) has dark, amber and teal only: a step teal, the playhead amber; the low
+ * drums (kicks, toms, congas) amber, the rest teal, each dark for a moment when it plays; the track or slice chosen amber */
 static uint32_t pad_flash[TRACKS];
 static int low_drum(int v) { return v == V_BD || v == V_BD2 || v == V_LT || v == V_MT || v == V_HT || v == V_LC || v == V_MC || v == V_HC; }
+/* a screen color for a pad, its brightest part at peak (0..255). The LEDs are linear, the screen isn't: squared, a color
+ * looks the same on both */
+static uint32_t pad_rgb(uint16_t c, int peak) {
+  uint32_t r = (c >> 11) * 255u / 31u, g = (c >> 5 & 63) * 255u / 63u, b = (c & 31) * 255u / 31u;
+  r *= r, g *= g, b *= b;
+  uint32_t top = r > g ? (r > b ? r : b) : (g > b ? g : b);
+  if (!top) {
+    return 0;
+  }
+  return r * (uint32_t)peak / top << 16 | g * (uint32_t)peak / top << 8 | b * (uint32_t)peak / top;
+}
+enum { PAD_FAINT = 10, PAD_IDLE = 44, PAD_CHOSEN = 130, PAD_HIT = 255 }; /* how bright */
+
 static void leds(void) {
   pattern_t *p = pat();
   uint16_t steps = 0;
@@ -1859,20 +1875,34 @@ static void leds(void) {
   }
   for (int i = 0; i < PAD_COUNT; i++) {
     int lvl;
+    uint32_t rgb = 0;
     if (page == PG_PATTERN && !rec) {
       lvl = i >= song.length ? 0 : i == play_step ? 1 : (steps >> i & 1) ? 2 : 0;
+      if (i >= song.length) {
+        rgb = 0;
+      } else if (steps >> i & 1) {
+        rgb = pad_rgb(voice_color(track, p->val[track][i]), i == play_step ? PAD_HIT : 24 + step_vel(shown(), track, i) * 5 / 6);
+      } else {
+        rgb = i == play_step ? pad_rgb(th->accent, PAD_IDLE) : (i & 3) ? 0 : pad_rgb(th->dim, PAD_FAINT);
+      }
     } else if (pads_slices()) {
       lvl = !machine_has(machine_of(track), i) || (i == song.track[track].voice && now - pad_flash[track] < 70) ? 0
             : i == song.track[track].voice                                                                      ? 1
                                                                                                                 : 2;
+      if (machine_has(machine_of(track), i)) {
+        int last = i == song.track[track].voice;
+        rgb = pad_rgb(voice_color(track, i), last && now - pad_flash[track] < 70 ? PAD_HIT : last ? PAD_CHOSEN : PAD_IDLE);
+      }
     } else if (i < 8) {
       lvl = i == track ? 1 : 0;
+      rgb = pad_rgb(tcolor(i), i == track ? PAD_CHOSEN : PAD_FAINT);
     } else {
       int t = i - 8;
       int v = song.track[t].voice;
       lvl = (song.mute >> t & 1) || (int32_t)(now - pad_flash[t]) < 70 ? 0 : machine_kit(machine_of(t)) && low_drum(v) ? 1 : 2;
+      rgb = pad_rgb(tcolor(t), song.mute >> t & 1 ? PAD_FAINT : now - pad_flash[t] < 70 ? PAD_HIT : PAD_IDLE);
     }
-    pad_light(i, lvl);
+    pad_light(i, lvl, rgb);
   }
   for (int i = 0; i < PAGES; i++) {
     led_button(page_btn(i), page_btn(i) == page_btn(page));

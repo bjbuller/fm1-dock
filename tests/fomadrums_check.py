@@ -46,6 +46,9 @@ def run(name, board, script, kit=None, banks=None):
             k, v = line[5:].split(":", 1)
             top, bottom = v.split("|")
             pads[k] = (top.split()[1:], bottom.split()[1:])
+        elif line.startswith("rgb "):
+            k, v = line[4:].split(":", 1)
+            pads[k + " rgb"] = [tuple(bytes.fromhex(c)) for c in v.split()]
     d = (OUT / f"fomadrums-{name}.wav").read_bytes()[44:]
     left = struct.unpack(f"<{len(d) // 2}h", d)[0::2]
     return pads, left
@@ -176,6 +179,24 @@ def breaks():
           "saved without it and the pack added again: the track has its break and its steps")
 
 
+def colors():
+    """the pads' colors, on a host that has them: the screen's"""
+    kit = make_break()
+    s = ("T 100\nSHOT drums\nP 2 100\nT 160\nSHOT picked\nP 9 120\nT 190\nSHOT hit\nT 400\nB 11\nb 11\nT 500\nSHOT steps\nT 600\n"
+         "B 17\nT 610\nb 17\nB 6\nT 620\nb 6\nT 700\nP 2 100\nT 900\nSHOT slices\n")
+    p, _ = run("rgb", "smkrgb", s, [kit])
+    hue = lambda c: "".join("RGB"[i] for i in range(3) if c[i] * 2 > max(c)) if any(c) else "-"
+    d, k, h, st, sl = (p[n + " rgb"] for n in ("drums", "picked", "hit", "steps", "slices"))
+    check("drum colors", hue(d[8]) == "R" and hue(d[13]) in ("B", "GB") and max(d[0]) > 3 * max(d[1]) and max(k[2]) > 3 * max(k[0]),
+          f"the bottom row the tracks' colors, the track chosen bright on top ({' '.join(map(hue, d[8:]))})")
+    check("hit flashes", max(h[9]) == 255 and max(d[9]) < 60, "a drum's pad is bright as it sounds")
+    on = [i for i in range(16) if max(st[i]) > 50]
+    check("step colors", on == [2, 6, 10, 14] and hue(st[2]) == "G" and max(st[0]) == 10 and max(st[1]) == 0,
+          f"track 3's steps lit in the hi-hat's green {on}, the beats faint")
+    check("slice colors", max(sl[2]) == 130 and len({hue(c) for c in sl}) > 3 and all(max(c) >= 44 for c in sl),
+          f"16 slices in the grid's colors, the last played brighter ({' '.join(map(hue, sl))})")
+
+
 def pops():
     # track 1's kick on each modelled machine, EFM and the acoustic kit, struck again while it rings
     for m, name in enumerate(("808", "909", "SDS", "CR78", "EFM", "ACOUST")):
@@ -233,6 +254,7 @@ def main():
         check("acoustic kit", False, f"{KIT} missing (modules/fomadrums/kit/fetch.sh, fomakit.py)")
     breaks()
     layers()
+    colors()
     pops()
     print(f"{len(failures)} failed" if failures else "all ok")
     sys.exit(1 if failures else 0)

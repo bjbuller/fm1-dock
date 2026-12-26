@@ -3,7 +3,7 @@
  * ui events, draw passes, render blocks), from a script; out come the screen at the times SHOT asks (PPM), the sound
  * (WAV) and the pad lights. tests/fomadrums_check.sh builds and runs it.
  *
- *   fomadrums_host OUT [fm1|smk] [KIT.bin | NAME=KIT.bin ...] < script      (a pack each; no NAME: FOMAKIT)
+ *   fomadrums_host OUT [fm1|smk|smkrgb] [KIT.bin | NAME=KIT.bin ...] < script      (a pack each; no NAME: FOMAKIT)
  *
  * The script, one command a line, at a time in ms that only goes up:
  *   T ms            run until then (draw every 10 ms, render 256-frame blocks)
@@ -26,6 +26,7 @@ extern const hb_module_t hb_module;
 static uint32_t now_ms, frames;
 static uint16_t screen[240 * 240];
 static uint8_t pads[16], leds[256];
+static uint32_t pad_rgb[16];                       /* smkrgb: a host that takes HB_PAD_RGB */
 static uint8_t bank[256][HB_BANK_MAX];
 static int bank_n[256];
 static struct { char name[24]; uint8_t *data; uint32_t n; } pack[8];
@@ -51,7 +52,8 @@ static void h_cv_text(int32_t x, int32_t y, uint32_t big, const char *s, uint16_
 static void h_cv_blit(int32_t x, int32_t y) { (void)x, (void)y; }
 static void h_led(uint32_t id, uint32_t on)
 {
-    if (id >= HB_LED_PAD(0) && id <= HB_LED_PAD(15)) pads[id - HB_LED_PAD(0)] = (uint8_t)on;
+    if (id >= HB_LED_PAD(0) && id <= HB_LED_PAD(15) && on > 2) pad_rgb[id - HB_LED_PAD(0)] = on & 0xFFFFFFu;
+    else if (id >= HB_LED_PAD(0) && id <= HB_LED_PAD(15)) pads[id - HB_LED_PAD(0)] = (uint8_t)on;
     else if (id < 256) leds[id] = (uint8_t)on;
 }
 static uint32_t rs = 1;
@@ -159,13 +161,19 @@ static void print_pads(const char *name)
     printf(" | bottom");
     for (int i = 8; i < 16; i++) printf(" %c", ".AT"[pads[i] % 3]);
     printf("\n");
+    if (H.pad_rgb) {
+        printf("rgb %s:", name);
+        for (int i = 0; i < 16; i++) printf(" %06x", (unsigned)pad_rgb[i]);
+        printf("\n");
+    }
 }
 
 int main(int argc, char **argv)
 {
     char line[256], p[512];
     if (argc < 2) return 2;
-    if (argc > 2 && !strcmp(argv[2], "smk")) H.board = HB_BOARD_SMK37;
+    if (argc > 2 && !strncmp(argv[2], "smk", 3)) H.board = HB_BOARD_SMK37;
+    H.pad_rgb = argc > 2 && !strcmp(argv[2], "smkrgb");
     for (int i = 3; i < argc && packs < 8; i++) {
         char *eq = strchr(argv[i], '=');
         snprintf(pack[packs].name, sizeof pack[packs].name, "%.*s", eq ? (int)(eq - argv[i]) : 7, eq ? argv[i] : "FOMAKIT");

@@ -11,9 +11,10 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   three pages of knobs, SEL or KNOB BANK turns them: the step, its chance and locks, its second sound). Patterns 1-6 hold presets: HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA.
 * **Effects:** FOMAJAM's delay (32k samples), reverb, chorus, sidechain pump, filter and drive.
 * **SMK-37 pads:** on PATTERN they add and remove the selected track's 16 steps (lit teal, the playhead amber).
-  Elsewhere the bottom row plays tracks 1-8 with velocity and the top row selects a track. The host gives each pad
-  three looks (dark, amber, teal; lavender while held), so the kit is colour-coded as amber = kick and toms,
-  teal = the rest, and a pad blinks dark when its track plays.
+  Elsewhere the bottom row plays tracks 1-8 with velocity and the top row selects a track. The pads have the
+  screen's colours, whichever THEME it is: a drum its track's, a step its cell's (dimmer the softer), a slice its
+  steps'; the one chosen is brighter and each flashes as it sounds. On a dock without `HB_PAD_RGB` they are dark, amber
+  and teal: a step teal and the playhead amber, or amber = kick and toms, teal = the rest.
 * **Recording:** with REC on and playing, a hit goes to the step it is nearest. One a little early is the next step's,
   which then isn't struck twice. How hard each was is kept. A different sound on a step that has one is added to it (a
   third takes the second's place); two slices of a break sound together when they are struck together. Stopped, REC

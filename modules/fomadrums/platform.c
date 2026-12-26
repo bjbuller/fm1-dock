@@ -6,7 +6,8 @@
  *                 common.c, with its fonts
  *   the panel     HB_F_PANEL: every key and button is an event (ui()); a pass of loop() sees what happened since the
  *                 one before, as foma's button_pressed() does. The SMK-37's own four buttons too (HB_F_XBTN)
- *   the pads      an SMK-37's pads come as notes 36..51 on channel 10; their lights are HB_LED_PAD's three states
+ *   the pads      an SMK-37's pads come as notes 36..51 on channel 10; their lights any color (HB_PAD_RGB), on
+ *                 a host before that HB_LED_PAD's three states
  *   MIDI          in: a queue for loop(); clock and transport to clock.inc, in the audio interrupt (HB_F_MIDI_RT).
  *                 Out: a queue too, sent from the main loop (audio() queues what it sends)
  *   the song      the module's flash banks 1 and 2 (song_t is ~10 KiB); SAVE only when stopped
@@ -104,7 +105,7 @@ int fader(int i) { return i >= 0 && i < FADER_COUNT ? fader_v[i] : -1; }
 /* ---- the LEDs: sent only when they change (and all of them again after the host's module list) */
 #define LED_N 64u                                  /* 0..13 buttons, 14..40 keys, 41.. the SMK's own (below) */
 static uint8_t led_want[LED_N], led_sent[LED_N];
-static uint8_t pad_want[PAD_COUNT], pad_sent[PAD_COUNT];
+static uint32_t pad_want[PAD_COUNT], pad_sent[PAD_COUNT]; /* 0..2, or HB_PAD_RGB */
 static uint32_t led_id(uint32_t i) { return i < 41u ? i : HB_LED_XBTN(HB_BTN_KNOB_BANK + (i - 41u)); }
 void led_button(int b, int on)
 {
@@ -118,10 +119,10 @@ void led_key(int k, int on)
     if (k >= 0 && k < KEY_COUNT)
         led_want[14 + k] = (uint8_t)(on != 0);
 }
-void pad_light(int p, int level)
+void pad_light(int p, int level, uint32_t rgb)
 {
     if (p >= 0 && p < PAD_COUNT)
-        pad_want[p] = (uint8_t)(level < 0 ? 0 : level > 2 ? 2 : level);
+        pad_want[p] = hb_pad_rgb(H) ? HB_PAD_RGB(rgb >> 16, rgb >> 8, rgb) : level < 0 ? 0u : level > 2 ? 2u : (uint32_t)level;
 }
 static void leds_send(int all)
 {
