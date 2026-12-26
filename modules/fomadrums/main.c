@@ -524,7 +524,34 @@ static void text_center(int x, int w, int y, const char *s, uint16_t color, int 
 
 static uint16_t tcolor(int t) { return (song.mute >> t & 1) ? th->dim : th->track[t]; }
 
-static const char *track_short(int t) { return machine_label(machine_of(t)); }
+/* the drum kit all eight tracks are on, or -1: they are mixed */
+static int whole_kit(void) {
+  int m = machine_of(0);
+  for (int t = 1; t < TRACKS; t++) {
+    m = machine_of(t) == m ? m : -1;
+  }
+  return m >= 0 && machine_kit(m) ? m : -1;
+}
+
+/* a track's label, 3 characters: its machine, or when all are on one kit its sound (KICK2: KI2) */
+static const char *track_short(int t) {
+  static char s[4];
+  if (whole_kit() < 0) {
+    return machine_label(machine_of(t));
+  }
+  const char *v = voice_name(machine_of(t), song.track[t].voice);
+  int n = 0;
+  while (v[n]) {
+    n++;
+  }
+  for (int i = 0; i < 4; i++) {
+    s[i] = i < 3 && i < n ? v[i] : 0;
+  }
+  if (n > 3 && v[n - 1] >= '0' && v[n - 1] <= '9') {
+    s[2] = v[n - 1];
+  }
+  return s;
+}
 
 static int append(char *out, int i, const char *a) {
   for (; *a && i < 14; a++) {
@@ -1371,24 +1398,8 @@ static void keys_play(void) {
 /* ---- the SMK-37's pads (16: 0..7 the top row, 8..15 the bottom one). On PATTERN (not recording) they are the 16
  * steps of the track chosen, as the white keys are; elsewhere (and recording) the bottom row plays tracks 1..8 with
  * the pad's velocity, and the top row picks the track. With a kit of one sample a key (a break's slices) on the track
- * chosen all 16 play it, 1..8 the top row, 9..16 the bottom one: < gives the drums back (the keys still play the
- * slices), > the slices again, going to the track that has them */
-static uint8_t pads_drums; /* <: the pads stay on the drums */
-static int pads_slices(void) { return !pads_drums && !machine_kit(machine_of(track)); }
-
-static void pads_mode(int drums) {
-  pads_drums = (uint8_t)drums;
-  if (drums) {
-    toast("PADS DRUMS");
-    return;
-  }
-  for (int i = 0; i < TRACKS && machine_kit(machine_of(track)); i++) {
-    if (!machine_kit(machine_of(i))) {
-      set_track(i);
-    }
-  }
-  toast(pads_slices() ? "PADS SLICES" : "NO BREAK TRACK");
-}
+ * chosen all 16 play it, 1..8 the top row, 9..16 the bottom one, until another track is chosen (SELECT) */
+static int pads_slices(void) { return !machine_kit(machine_of(track)); }
 
 static void pads(void) {
   for (int p = 0; p < PAD_COUNT; p++) {
@@ -1704,21 +1715,43 @@ static void default_song(void) {
   }
   song.track[6].rsend = 30; /* (the rim and the cymbal a little reverb) */
   song.track[7].rsend = 40;
-  int breaks = -1; /* a break among the kits: the last track is its, with no steps yet */
-  for (int m = 0; m < machine_count() && breaks < 0; m++) {
-    breaks = machine_kit(m) || machine_empty(m) ? -1 : m;
-  }
-  if (breaks >= 0) {
-    song.track[TRACKS - 1].machine = (uint8_t)breaks;
-    song.track[TRACKS - 1].voice = 0;
-    song.track[TRACKS - 1].rsend = 0;
-  }
   for (int k = 0; k < 6; k++) {
-    for (int t = 0; t < TRACKS - (breaks >= 0); t++) {
+    for (int t = 0; t < TRACKS; t++) {
       steps(&song.pat[k], t, song.track[t].voice, PRESET[k][t]);
     }
   }
   song.track[1].duck = 0;
+}
+
+/* < >: a whole kit on the eight tracks, the one before or after; between the last and the first, the mix of machines
+ * there was. The steps stay: every drum kit has the same voices */
+static uint8_t mixed[TRACKS], mixed_known;
+static void pick_kit(int d) {
+  int n = machine_count(), k = whole_kit();
+  if (k < 0) { /* (kept, to come back to) */
+    for (int t = 0; t < TRACKS; t++) {
+      mixed[t] = (uint8_t)machine_of(t);
+    }
+    mixed_known = 1;
+  }
+  do {
+    k += d;
+    k = k < -1 ? n - 1 : k >= n ? -1 : k;
+  } while (k >= 0 && (machine_empty(k) || !machine_kit(k)));
+  for (int t = 0; t < TRACKS; t++) {
+    track_t *q = &song.track[t];
+    int was = machine_kit(q->machine);
+    q->machine = k >= 0 ? (uint8_t)k : mixed_known ? mixed[t] : (uint8_t)machine_find(KIT_MACHINE[t][0], 0);
+    q->keyed = (uint8_t)!machine_kit(q->machine);
+    q->voice = (uint8_t)nearest_voice(q->machine, was || q->keyed ? q->voice : KIT_VOICE[t]);
+  }
+  dirty = 1;
+  cc_dump();
+  char s[16];
+  append(s, append(s, 0, "KIT "), k < 0 ? "MIXED" : machine_name(k));
+  toast(s);
+  draw_body();
+  draw_knobs();
 }
 
 static void sanitize(void) {
@@ -1917,8 +1950,8 @@ static void leds(void) {
   led_button(BTN_OCT_UP, ask_until ? 1 : song.pattern < PATTERNS - 1);
   led_button(BTN_KNOB_BANK, subpages() > 1);
   led_button(BTN_FADER_BANK, fbank != 0);
-  led_button(BTN_LEFT, !pads_slices());
-  led_button(BTN_RIGHT, pads_slices());
+  led_button(BTN_LEFT, 1);
+  led_button(BTN_RIGHT, 1);
 }
 
 void loop(void) {
@@ -2005,8 +2038,8 @@ void loop(void) {
     fbank = (fbank + 1) % FBANKS;
     toast(BANK[fbank]);
   }
-  if (button_pressed(BTN_LEFT) || button_pressed(BTN_RIGHT)) { /* < >: the pads on the drums, on a break's slices */
-    pads_mode(button_pressed(BTN_LEFT));
+  if (button_pressed(BTN_LEFT) != button_pressed(BTN_RIGHT)) {
+    pick_kit(button_pressed(BTN_RIGHT) ? 1 : -1);
   }
   if (button_pressed(BTN_REC)) {
     rec = !rec;

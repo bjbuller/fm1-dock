@@ -31,10 +31,13 @@ away, a track on a drum kit plays the 909 and a track on a break is silent; both
     tools/hbmod.py --pack FOMAKIT3 kit.bin              # build/modules/fomakit3.dock
 
 A kit is either a **drum kit** (each sample on a voice, so a track keeps its steps from an 808 to it), or **one sample
-a key**, up to 27: `slice 16 break.wav` cuts a break that way. A break's slices cut each other. On an SMK-37, with a
-break on the selected track, all 16 pads play its slices, 1-8 on the top row and 9-16 on the bottom one. **<** gives the
-pads back to the eight drums while the keys still play the slices, so both are at hand; **>** goes back to the slices.
-A new song starts with the first break it finds on track 8.
+a key**, up to 27: `slice 16 break.wav` cuts a break that way. A drum kit is the one to make: a hit a track, on
+the voices the tracks start with, BD SD CH OH CP LT RS CY, so it plays every pattern as an 808 does. With one of
+these on all eight tracks the grid names each track's sound. A break's slices sit on one track and cut each other; on
+an SMK-37, while that track is chosen, all 16 pads play them, 1-8 on the top row and 9-16 on the bottom one.
+
+On an SMK-37 **<** and **>** put a whole kit on all eight tracks, the steps staying as they are; the mix of machines
+there was before is among them (KIT MIXED).
 
 `kit/fetch.sh` fetches ACOUST's recordings and `fomakit.py kit/kit.txt fomakit.bin` makes it. No recording of a famous
 break is here: they aren't free to pass on. `tests/fomadrums_check.py` runs the module on a computer.
