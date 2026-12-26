@@ -1,0 +1,18 @@
+# DRUMTONIC, an unreleased test build (modules/drumtonic/CHANGES.md): not in a pull request before its author has answered
+name: drumtonic
+on:
+  push:
+    paths: ["modules/drumtonic/**", "tests/drumtonic_*", ".github/workflows/drumtonic.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions: {contents: write, id-token: write, attestations: write}
+    with:
+      sdk: false
+      build: |
+        python3 tools/hbmod.py modules/drumtonic
+        python3 tools/hbmod.py --info build/modules/drumtonic.dock
+        ls -l build/modules/drumtonic.dock
+      test: python3 tests/drumtonic_check.py
+      packages: build/modules/drum*.dock
