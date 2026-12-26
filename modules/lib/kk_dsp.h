@@ -45,7 +45,7 @@ KK_IN int32_t kk_tanh(int32_t x_q20)
     x2 = (int32_t)(((int64_t)x * x) >> 15);
     num = (int64_t)x * ((27 << 15) + x2);
     den = (27 << 15) + 9 * x2;
-    return (int32_t)((num >> 8) / (den >> 8)) * 32;
+    return ((int32_t)(num >> 8) / (den >> 8)) * 32;
 }
 /* a one-pole's coefficient for a time constant of ms_q16 milliseconds: 1 - e^(-1 / (t fs)), Q30 */
 KK_IN int32_t kk_k_of_ms(int32_t ms_q16)
@@ -53,6 +53,9 @@ KK_IN int32_t kk_k_of_ms(int32_t ms_q16)
     uint32_t samples = (((uint32_t)ms_q16 >> 8) * 441u / 10u) >> 8;
     int32_t x;
     if (samples < 2u) return Q30;
+    if (samples > 94548u)                       /* (past ~2.1 s the exponent below is 0, the time forever: a contour's
+                                                 * 96..100 never moved; here 1 - e^(-1/N) ~ 1/N) */
+        return (int32_t)((uint32_t)Q30 / samples);
     x = (int32_t)(94548u / samples);
     return Q30 - (kk_exp2(-x) << 14);
 }

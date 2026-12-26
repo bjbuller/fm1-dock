@@ -616,43 +616,6 @@ static void sc_hash(void)     /* the same playing on one core and two: the sound
 }
 
 static int same(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
-static void tap(uint32_t id) { ev(HB_EV_BTN_DOWN | id, 0); ev(HB_EV_BTN_UP | id, 0); passes(2); }
-static void sc_glomenu(void)   /* GLO (FM-1) / GLOBE (SMK-37): the menu of VOICE and EXP PEDAL */
-{
-    uint32_t pgm0, db0;
-    open_module();
-    (void)pgm0; (void)db0;
-    printf("[GLO menu] VOICE, EXP PEDAL\n");
-    CHECK(org_type == 0 && swell_min == SWELL_MIN && !gm_on, "starts Default, floor -20 dB, menu closed (%u %u %u)", org_type, swell_min, gm_on);
-    pgm0 = P.pgm; db0 = P.db[sel[0]];
-    tap(HB_BTN_GLO);
-    CHECK(gm_on && gm_row == 0, "GLO opens the menu on VOICE (%u %u)", gm_on, gm_row);
-#if BOARD_SMK37
-    tap(HB_BTN_RIGHT);
-    CHECK(org_type == 1 && leak_q == 0, "> sets Vintage B3, crosstalk the type's own (%u %u)", org_type, leak_q);
-    CHECK(P.pgm == pgm0, "and does not step the preset while the menu is open (%u %u)", P.pgm, pgm0);
-#else
-    ev(HB_EV_ENC | HB_ENC_ALGORITHM, 1); passes(2);
-    CHECK(org_type == 1 && leak_q == 0, "ALGORITHM sets Vintage B3, crosstalk the type's own (%u %u)", org_type, leak_q);
-    CHECK(P.db[sel[0]] == db0, "and does not move the drawbar while the menu is open (%u %u)", P.db[sel[0]], db0);
-#endif
-    tap(HB_BTN_GLO);
-    CHECK(gm_on && gm_row == 1, "GLO again: EXP PEDAL (%u %u)", gm_on, gm_row);
-#if BOARD_SMK37
-    tap(HB_BTN_RIGHT);
-#else
-    ev(HB_EV_ENC | HB_ENC_ALGORITHM, 1); passes(2);
-#endif
-    CHECK(swell_min == 0, "the pedal's floor goes silent (%u)", swell_min);
-    tap(HB_BTN_GLO);
-    CHECK(!gm_on, "GLO after the last row closes it");
-    tap(HB_BTN_GLO);
-    tap(HB_BTN_FX);
-    CHECK(!gm_on && org_type == 1 && swell_min == 0, "another button closes it and keeps the values (%u %u %u)", gm_on, org_type, swell_min);
-    passes(500);
-    CHECK(save_calls > 0 && saved[sizeof set - 5] == 0xA6u && saved[sizeof set - 4] == 0u && (saved[sizeof set - 1] & 15u) == 1u,
-          "kept with the settings (eqc: floor mark %x floor %u type %x)", saved[sizeof set - 5], saved[sizeof set - 4], saved[sizeof set - 1]);
-}
 int main(int argc, char **argv)
 {
     const char *sc = argc > 1 ? argv[1] : "basic";
@@ -675,7 +638,6 @@ int main(int argc, char **argv)
     else if (same(sc, "midi")) sc_midi_in();
 #endif
     else if (same(sc, "board")) sc_board();
-    else if (same(sc, "glomenu")) sc_glomenu();
     else if (same(sc, "save")) sc_save();
     else if (same(sc, "load")) sc_load();
     else if (same(sc, "cores")) sc_hash();

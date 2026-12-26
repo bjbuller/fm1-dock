@@ -774,9 +774,10 @@ static void smk_buttons(uint32_t b, uint32_t rel)
 }
 
 #define SV_BTN (b3_smk ? BTN_REC : BTN_SAVE)    /* SEQ REC on the SMK (it has no SAVE), SAVE on the FM-1 */
-#define GM_BTN (b3_smk ? SMK_B_GLOBE : BTN_GLO)   /* the GLO menu: GLOBE (SMK-37; < > set its row too), GLO (FM-1) */
-#define GM_LR (b3_smk ? (1u << BTN_LEFT | 1u << BTN_RIGHT) : 0u)
-#define GM_R (b3_smk ? (1u << BTN_RIGHT) : 0u)
+#define GM_BTN BTN_GLO                          /* the GLO menu: GLO, the SMK's GLOBE (SMK_B_GLOBE is BTN_GLO); < > set its row too (SMK-37) */
+typedef char b3_gm_globe[SMK_B_GLOBE == BTN_GLO ? 1 : -1];
+#define GM_LR (b3_smk ? 1u << BTN_LEFT | 1u << BTN_RIGHT : 0u)
+#define GM_R (1u << BTN_RIGHT)
 /* fm1-dock: app_main's variables, for app_init and app_loop (modules/b3/take.py) */
 static struct { uint8_t magic, db[NB], vtype, vup, perc, perc3, fast, soft, les, od, drv, pgm, rev; int8_t oct;
                 uint8_t dbl[NB], dbp[2], vlo, keys, chr, lesp[2 * LES_NP], tonp[2 * TON_NP],

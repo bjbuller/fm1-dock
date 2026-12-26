@@ -123,8 +123,7 @@
       Privacy &amp; Security, Bluetooth).</p></div>
     <div class="feat"><h3>The BLUETOOTH line</h3><p><b>OFF</b>: switched off. <b>ON</b>: advertising. <b>LINKED</b>: something
       connected. <b>READY</b>: and it listens to the notes. <b>HELD</b>: this start was a safe start (OCT+) or followed a failed one;
-      switch it OFF and ON. <b>NO CAL</b>: the radio's calibration from the stock firmware is not there; install the stock firmware,
-      switch on once, then fm1-dock again. <b>MISSING</b>: this build has no Bluetooth.</p></div>
+      switch it OFF and ON. <b>MISSING</b>: this build has no Bluetooth.</p></div>
     <div class="feat"><h3>Mac</h3><p>Audio MIDI Setup, Window, Show MIDI Studio, the Bluetooth button, <b>Connect</b> on
       <code>FM1-DOCK xxxx</code>. Then it is a MIDI port for every app.</p></div>
     <div class="feat"><h3>iPhone, iPad</h3><p>GarageBand: Settings, Advanced, Bluetooth MIDI Devices, then the FM-1. Many
@@ -134,6 +133,9 @@
       bridge it); this page works without them.</p></div>
     <div class="feat"><h3>TRS: nothing comes back</h3><p>MIDI THRU ON? The interface's port picked, not the FM-1's? Try the other
       adapter type (A / B). Does the module play the notes? Then the jack works and only MIDI THRU is off.</p></div>
+    <div class="feat"><h3>Program change does nothing</h3><p>OPTIONS, <b>PROG CHG</b>: OFF drops program change from
+      USB, Bluetooth and the jack, so the synth keeps its preset. ON (the default) lets it pick one; not every synth has
+      presets to pick.</p></div>
     <div class="feat"><h3>TRS: one message late</h3><p>A key does nothing until the next one, and the last note hangs: fm1-dock
       0.6 read the jack that way. Update from <a href="./#install">the page</a>; if it still happens,
       <a href="https://github.com/joakimeriksson/fm1-dock/issues">open an issue</a> with the test's table.</p></div>

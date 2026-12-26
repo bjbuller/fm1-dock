@@ -47,16 +47,16 @@
   "title": "OberVave",
   "module": "OBERVAVE",
   "file": "obervave.dock",
-  "version": "0.9.0",
-  "source": "modules/obervave: zvenson/obervave, fm1-dock v0.9.0",
+  "version": "4.0",
+  "source": "modules/obervave: zvenson/obervave v4.0 f90e541 (modules/obervave/take.py), fm1-dock",
   "songs": "",
   "by": "zvenson",
   "author_url": "https://github.com/zvenson",
   "original": "https://github.com/zvenson/obervave",
   "license": "GPL-3.0-only",
-  "voices": "8, shared by four tracks",
-  "description": "A four-track analog-style poly with arpeggiator, sequencer and effects; its pages, presets and patterns live in fm1-dock's banks.",
-  "save": "Tap SAVE, turn PRESETS if you want another program number, tap SAVE again within 3 seconds. It replaces the sound at that number. In the sequencer the same two taps save the pattern.",
+  "voices": "8, shared by four tracks, some on the second core",
+  "description": "OberVave 4.0: four tracks of an analog-style poly with a mixer, arpeggiator, step sequencer, scales and chords, and send effects; the reverb runs on the second core.",
+  "save": "Tap SAVE for MEMORY: KNOB 1 picks the slot, KNOB 2 the action, SAVE does it. SAVE, SAVE keeps what you hear (steps, sounds, mix); SOUND puts the track's sound into a program 1-99. Nothing saves by itself.",
   "tags": ["synth", "poly", "sequencer"],
   "kind": "analog",
   "screenshot": "media/screen_obervave.png",
@@ -91,8 +91,8 @@
  "amb": {
   "hub": "amb",
   "file": "amb.dock",
-  "version": "1.3+",
-  "source": "modules/amb: charlesvestal/fm1-amb 7797f4e (AMB-1 1.3 and one commit), fm1-dock 2037c7b",
+  "version": "1.3.3",
+  "source": "modules/amb: charlesvestal/fm1-amb b552bd0 (AMB-1 1.3.3, fm1-base 97bb325; modules/amb/take.py), fm1-dock",
   "by": "Charles Vestal",
   "songs": "",
   "title": "AMB-1",
@@ -114,8 +114,8 @@
  "fomni": {
   "hub": "fomni",
   "file": "fomni.dock",
-  "version": "0.4+",
-  "source": "modules/fomni: charlesvestal/fm1-fomni 7e7547f (FoMni-1 0.4 and four commits), fm1-dock 2037c7b",
+  "version": "0.5.1",
+  "source": "modules/fomni: charlesvestal/fm1-fomni ba47976 (FoMni-1 0.5.1; modules/fomni/take.py), fm1-dock",
   "by": "Charles Vestal",
   "songs": "",
   "title": "FoMni",
@@ -125,8 +125,8 @@
   "links": [{ "label": "source", "url": "https://github.com/charlesvestal/fm1-fomni" }],
   "license": "GPL-3.0-only",
   "voices": "16 strings, a 3-note chord, a bass",
-  "description": "A chord harp after the Omnichord: chords on the black keys, strummed on the white ones, with a bass and a rhythm box.",
-  "save": "Tap SAVE: the sound is saved. It also saves by itself a few seconds after a change, when silent.",
+  "description": "A chord harp after the Omnichord: chords on the black keys, strummed on the white ones, with a bass and a rhythm box. Over MIDI (MIDI CH ALL): channel 1 plucks the strings, channel 2 picks the chord, channel 3 plays as the FM-1's keys.",
+  "save": "Tap SAVE: the sound and the chords are saved. Nothing saves by itself: a dot in the header shows unsaved changes, and switching off goes back to what was saved.",
   "tags": ["chords", "rhythm"],
   "kind": "ambient",
   "screenshot": "media/screen_fomni.png",
@@ -159,7 +159,7 @@
   "hub": "monk",
   "file": "monk.dock",
   "version": "0.9.1+",
-  "source": "modules/monk: charlesvestal/fm1-monk a9d368a (MONK-1 0.9.1 and four commits; modules/monk/take.py), fm1-dock 5c44a92",
+  "source": "modules/monk: charlesvestal/fm1-monk 0.10.1 dfb4daa (the files taken unchanged since a9d368a; modules/monk/take.py), fm1-dock 5c44a92",
   "by": "Charles Vestal",
   "songs": "",
   "title": "MONK-1",
@@ -181,8 +181,8 @@
  "fimba": {
   "hub": "fimba",
   "file": "fimba.dock",
-  "version": "0.6.1",
-  "source": "modules/fimba: jadamsowers/fm1-fimba 0485ed0 (FiMba-1 0.6.1; modules/fimba/take.py), fm1-dock 1c795c6",
+  "version": "0.7.0",
+  "source": "modules/fimba: jadamsowers/fm1-fimba 838aa1d (FiMba-1 0.7.0; modules/fimba/take.py), fm1-dock 2358f4f",
   "by": "Adam Sowers",
   "songs": "",
   "title": "FiMba-1",
@@ -246,10 +246,34 @@
   "accent": "#2fc4c4",
   "alt": "DUB-1's screen: the Form page, the chord Fm7 in its ripples, the lanes of the phrase, Energy, Vary, Motion and Drift"
  },
+ "hyp": {
+  "hub": "hyp1",
+  "file": "hyp.dock",
+  "version": "1.5.83",
+  "source": "modules/hyp: RustyPawz/fm1-HYP1 825bf72 (HYP-1 1.5.83, fm1-base 3ae2a65; modules/hyp/take.py), fm1-dock",
+  "by": "RedtailWorks",
+  "songs": "",
+  "title": "HYP-1",
+  "module": "HYP-1",
+  "author_url": "https://www.redtail.works",
+  "original": "https://rustypawz.github.io/fm1-HYP1/hyp/",
+  "links": [{ "label": "manual", "url": "https://rustypawz.github.io/fm1-HYP1/manual/" },
+            { "label": "source", "url": "https://github.com/RustyPawz/fm1-HYP1" }],
+  "license": "GPL-3.0-only",
+  "voices": "4 pads, a drone, a 303 line, grain, 6 drums",
+  "description": "A hypnotic techno and acid machine, AMB-1's fork: a breathing pad, a drone and a 303 line over drums you sequence, in ten pieces it plays by itself.",
+  "save": "On Global, SAVE stores the piece playing (the music pauses a moment while it is written). The theme, Tune and MIDI out keep by themselves.",
+  "tags": ["generative", "rhythm"],
+  "kind": "ambient",
+  "untested": true,
+  "screenshot": "media/screen_hyp.png",
+  "accent": "#9b5cf0",
+  "alt": "HYP-1's screen: piece 09 in C Phrygian on Cm7, the layers' levels, the drum pattern, Tempo, Evolve, Motion and Drift"
+ },
  "prophet": {
   "file": "prophet.dock",
-  "version": "e9b07b4",
-  "source": "modules/prophet: keremimo/melodee e9b07b4 (branch next; modules/prophet/take.py), fm1-dock",
+  "version": "adca3a3",
+  "source": "modules/prophet: keremimo/melodee adca3a3 (branch next, 2.0.0-beta.1; modules/prophet/take.py), fm1-dock",
   "by": "Kerem Kilic (Melodee)",
   "songs": "",
   "title": "PROPHET",
@@ -270,8 +294,8 @@
  },
  "fm6": {
   "file": "fm6.dock",
-  "version": "165d177",
-  "source": "modules/fm6: keremimo/melodee 165d177 (branch main; modules/fm6/take.py), fm1-dock",
+  "version": "73b54d4",
+  "source": "modules/fm6: keremimo/melodee 73b54d4 (branch main; modules/fm6/take.py), fm1-dock",
   "by": "Kerem Kilic (Melodee)",
   "songs": "",
   "title": "FM6",
@@ -295,8 +319,8 @@
  "b3": {
   "hub": "b3organ",
   "file": "b3.dock",
-  "version": "0.8.0",
-  "source": "modules/b3: R-Jeb/setBfree-fm1 5c54064 (B3 ORGAN 0.8; modules/b3/take.py), fm1-dock",
+  "version": "0.8.1",
+  "source": "modules/b3: R-Jeb/setBfree-fm1 e4b0d92 (B3 ORGAN 0.8.1; modules/b3/take.py), fm1-dock",
   "by": "R-Jeb",
   "songs": "",
   "title": "B3 ORGAN",
@@ -309,7 +333,7 @@
   ],
   "license": "GPL-3.0-only (its organ model after setBfree, GPL-2.0-or-later)",
   "voices": "every key, 91 tonewheels",
-  "description": "A tonewheel organ after setBfree: three manuals with drawbars, key click, vibrato and chorus, percussion, overdrive, reverb, a Leslie and an EQ; 110 programs, on both cores. On an SMK-37 the pads are the drawbars and light up (set OPTIONS > PADS: NOTES), the faders and the mod wheel play.",
+  "description": "A tonewheel organ after setBfree: three manuals with drawbars, key click, vibrato and chorus, percussion, overdrive, reverb, a Leslie and an EQ; 110 programs, on both cores. 0.8's second voicing, Vintage B3, and a silent heel-down swell are on the GLO menu (GLOBE on an SMK-37). On an SMK-37 the pads are the drawbars and light up (set OPTIONS > PADS: NOTES), the faders and the mod wheel play.",
   "save": "Press SAVE (SEQ REC on an SMK-37), turn PRESETS (< > on an SMK-37) to pick program 112 to 127, press it again: the whole sound of all three manuals is kept. Any other button cancels. The registration in hand is also remembered by itself.",
   "tags": ["synth", "poly", "vintage"],
   "kind": "keys",
@@ -344,7 +368,7 @@
   "hub": "artihive",
   "file": "artihive.dock",
   "version": "2.0.3",
-  "source": "modules/artihive: KHAVld/ARTIHIVE ed53f4b (ARTIHIVE 2.0.3; modules/artihive/take.py), fm1-dock",
+  "source": "modules/artihive: KHAVld/ARTIHIVE c9e3b48 (ARTIHIVE 2.0.3's source: 2.0.4 .. 2.0.7 are binaries only upstream; modules/artihive/take.py), fm1-dock",
   "by": "KHAV",
   "songs": "",
   "title": "ARTIHIVE",
@@ -366,8 +390,8 @@
  "fmini": {
   "hub": "fmini",
   "file": "fmini.dock",
-  "version": "2.5.13",
-  "source": "modules/fmini: ruppert/fmini-1 74375d3 (FMini-1 2.5.13: its FMINI engine, factory patches and effects) and hugelton/Felucca-Engines c46e008 (dsp.c; modules/fmini/take.py), fm1-dock",
+  "version": "2.6.0",
+  "source": "modules/fmini: ruppert/fmini-1 02f5c53 (FMini-1 2.6.0: its FMINI engine, factory patches and effects) and hugelton/Felucca-Engines c46e008 (dsp.c; modules/fmini/take.py), fm1-dock",
   "by": "Ruppert",
   "songs": "",
   "title": "FMINI-1",
@@ -388,8 +412,8 @@
   },
  "atek303": {
   "file": "atek303.dock",
-  "version": "1.2",
-  "source": "modules/atek303: animatek/FM1-Animatek 564b7a0 (ATEK303 1.2; modules/atek303/take.py), fm1-dock",
+  "version": "1.6.1",
+  "source": "modules/atek303: animatek/FM1-Animatek 3eaf19b (ATEK303 1.6.1; modules/atek303/take.py), fm1-dock",
   "by": "Animatek",
   "songs": "",
   "title": "ATEK303",
@@ -400,7 +424,7 @@
   "license": "GPL-3.0-or-later (Open303: MIT)",
   "voices": "1 (mono), with its sequencer",
   "description": "A TB-303 style acid machine with its own pattern generator: press PLAY and a line plays. Generate, mutate and edit up to 64 steps.",
-  "more": "14 oscillators, drive, chorus, a synced delay and a plate reverb, 12 factory presets in 32 slots.",
+  "more": "14 oscillators, drive, chorus, a synced delay and a plate reverb, 15 factory presets, CLK OFFSET for a MIDI clock. Not in the module: the web editor (it needs the unit's own USB).",
   "save": "Press SAVE, turn PRESETS to pick a slot (1 to 32), press SAVE. Over a used slot it asks OVERWRITE?: turn any knob to YES and press SAVE again. The pattern is saved with the sound.",
   "tags": ["synth", "mono", "acid", "sequencer"],
   "kind": "analog",
@@ -769,7 +793,7 @@
  },
  "varia": {
   "file": "varia.dock",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "source": "modules/varia: fm1-dock, tools/hbmod.py modules/varia; its engine va-fm1 26eff36, public build (modules/varia/take.py); fm1-dock's tracker (modules/lib/tracker.c)",
   "by": "Joakim Eriksson",
   "songs": "four songs of its own: Zero-G Circuit, Lift Off, Orbital Tides, Phase Shift (.hbk: load them with VARIA's page, Load song, or tools/dock.py bank-put FILE.hbk VARIA; not the Presets box's Restore from a file, which replaces all of VARIA's banks and erases the patch set; they play the public set's 64 patches, sent first from VARIA's page or with send.py)",
@@ -994,9 +1018,32 @@
   "accent": "#b48cff",
   "alt": "CRUSH, an effect"
  },
+ "freeverb": {
+  "file": "freeverb.dock",
+  "version": "1",
+  "source": "modules/freeverb: Jeremy-MW/freeverb-fm1-dock c9d272f (take.py), fm1-dock",
+  "by": "Jeremy-MW",
+  "songs": "",
+  "title": "FREEVERB",
+  "module": "FREEVERB",
+  "author_url": "https://github.com/Jeremy-MW",
+  "original": "https://github.com/Jeremy-MW/freeverb-fm1-dock",
+  "links": [{"label": "source", "url": "https://github.com/Jeremy-MW/freeverb-fm1-dock"}],
+  "license": "GPL-3.0-only",
+  "voices": "an effect: under any synth",
+  "description": "An effect, under whatever synth plays: Jezar's Freeverb reverb, seven combs and four allpasses a side. ROOM (past 100 FREEZE: the tail held for ever), DAMP, WIDTH and MIX.",
+  "more": "At 22.05 kHz with the original's delay times, in the effects' own 24 KiB. MIX 0 is the sound bit for bit. About 9 % of a block (the others 1 to 3 %).",
+  "save": "Nothing to save: fm1-dock keeps its values. Pick it and set it under OPTIONS > EFFECT.",
+  "tags": ["effect", "reverb"],
+  "kind": "effect",
+  "untested": false,
+  "screenshot": "media/screen_freeverb.png",
+  "accent": "#b48cff",
+  "alt": "FREEVERB's page under OPTIONS > EFFECT: ROOM turned past 100 to FREEZE, DAMP 50 %, WIDTH 100 %, MIX 30 %"
+ },
  "ble": {
   "file": "ble.dock",
-  "version": "1",
+  "version": "2",
   "source": "modules/ble: firmware/src/ble (Optimist's BLE stack, w0ts/optimist 2b559c1d, as HX), fm1-dock 1.1",
   "by": "w0ts (Optimist), Joakim Eriksson",
   "songs": "",
@@ -1078,12 +1125,12 @@
    "songs"
   ],
   "voices": "four synths at once: MINIMOOG, VOCODER, POLYMOOG, ROBODRUMS",
-  "songs": "three songs of its own: MASCHINEN-ZEIT, AUTOMAT, SATELLIT (.hbk: the page's Presets box, Restore from a file)",
+  "songs": "six songs of its own: MASCHINEN-ZEIT, AUTOMAT, SATELLIT, WE ARE THE SANTAS, and a short study of The Robots as a demo and a play-along (.hbk: the page's Presets box, Restore from a file)",
   "description": "MINIMOOG, VOCODER, POLYMOOG and ROBODRUMS as one module, each on its own MIDI channel, with fm1-dock's tracker playing them: patterns, songs, the vocoder's words.",
-  "more": "The channels: MINIMOOG 1, VOCODER 2, POLYMOOG 3, ROBODRUMS 10. Three songs come with it, in the Kling Klang manner: load one with the page's Presets box (Restore from a file), pick another module and KLINGKLANG again, then SEL (the SMK-37's SCALE) to the tracker, GLO (GLOBE) for the song, PLAY.",
+  "more": "The channels: MINIMOOG 1, VOCODER 2, POLYMOOG 3, ROBODRUMS 10. Six songs come with it, in the Kling Klang manner: load one with the page's Presets box (Restore from a file), pick another module and KLINGKLANG again, then SEL (the SMK-37's SCALE) to the tracker, GLO (GLOBE) for the song, PLAY.",
   "save": "SAVE on the tracker's page saves the song.",
   "file": "klingklang.dock",
-  "source": "modules/klingklang: joakimeriksson/fm1-klingklang v0.3.0, built with fm1-dock main and #171",
+  "source": "modules/klingklang: joakimeriksson/fm1-klingklang v0.3.3, built with fm1-dock main",
   "original": "https://github.com/joakimeriksson/fm1-klingklang",
   "links": [
    {
@@ -1096,19 +1143,31 @@
    },
    {
     "label": "release",
-    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/tag/v0.3.0"
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/tag/v0.3.3"
    },
    {
     "label": "song: MASCHINEN-ZEIT",
-    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.0/maschinen-zeit.hbk"
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.3/maschinen-zeit.hbk"
    },
    {
     "label": "song: AUTOMAT",
-    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.0/automat.hbk"
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.3/automat.hbk"
    },
    {
     "label": "song: SATELLIT",
-    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.0/satellit.hbk"
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.3/satellit.hbk"
+   },
+   {
+    "label": "song: SANTAS",
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.3/santas.hbk"
+   },
+   {
+    "label": "song: THE ROBOTS (demo)",
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.3/robots-demo.hbk"
+   },
+   {
+    "label": "song: THE ROBOTS (play-along)",
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/download/v0.3.3/robots-play-along.hbk"
    }
   ]
  },
@@ -1131,12 +1190,12 @@
    "sequencer"
   ],
   "voices": "1 (mono), with its sequencer",
-  "songs": "twenty patches (sweeps, ring modulator, wind, zaps), six sequences for its Synthanorma, and four of your own",
-  "description": "A Minimoog Model D with the Synthanorma-style step sequencer that drove Kling Klang's bass: three oscillators, the 24 dB ladder, two contours, glide, twenty patches.",
-  "more": "The oscillators with their ranges and six waves, OSC 3 as an LFO, the mixer with noise and the output looped back, the ladder with emphasis and keyboard control, the contours with the DECAY switch, the modulation wheel; up to 32 steps that the keys transpose; a ring modulator (OSC 1 x OSC 2). Among the twenty patches: resonant sweeps, ring-modulated bells and hits, wind and zaps.",
+  "songs": "23 patches (sweeps, ring modulator, wind, zaps), six sequences for its Synthanorma, and four of your own",
+  "description": "A Minimoog Model D with the Synthanorma-style step sequencer that drove Kling Klang's bass: three oscillators, the 24 dB ladder, two contours, glide, 23 patches.",
+  "more": "The oscillators with their ranges and six waves, OSC 3 as an LFO, the mixer with noise and the output looped back, the ladder with emphasis and keyboard control, the contours with the DECAY switch, the modulation wheel; up to 32 steps that the keys transpose; a ring modulator (OSC 1 x OSC 2). Among the 23 patches: resonant sweeps, ring-modulated bells and hits, wind and zaps.",
   "save": "Press SAVE once: the patch goes to its USER slot (from a factory patch to USER 1). On the SEQ pages SAVE saves the sequence instead.",
   "file": "minimoog.dock",
-  "source": "modules/minimoog: joakimeriksson/fm1-klingklang v0.3.0, built with fm1-dock main and #171",
+  "source": "modules/minimoog: joakimeriksson/fm1-klingklang v0.3.3, built with fm1-dock main",
   "original": "https://github.com/joakimeriksson/fm1-klingklang",
   "links": [
    {
@@ -1145,7 +1204,7 @@
    },
    {
     "label": "release",
-    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/tag/v0.3.0"
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/tag/v0.3.3"
    }
   ]
  },
@@ -1174,7 +1233,7 @@
   "more": "Its bands span 100 Hz to 8 kHz, and the keys play the carrier. An LPC mode with an English speaker (its sounds measured from Kokoro-82M's speech) sings a song's words. A computer or phone can send a real voice's band levels over USB, DIN or BLE MIDI (tools/voice2midi.py). KEYS RETRIG, FREE or CUE (a song says each line, the keys give its pitch).",
   "save": "Press SAVE once: the patch goes to its USER slot (from a factory patch to USER 1).",
   "file": "vocoder.dock",
-  "source": "modules/vocoder: joakimeriksson/fm1-klingklang v0.3.0, built with fm1-dock main and #171",
+  "source": "modules/vocoder: joakimeriksson/fm1-klingklang v0.3.3, built with fm1-dock main",
   "original": "https://github.com/joakimeriksson/fm1-klingklang",
   "links": [
    {
@@ -1183,14 +1242,14 @@
    },
    {
     "label": "release",
-    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/tag/v0.3.0"
+    "url": "https://github.com/joakimeriksson/fm1-klingklang/releases/tag/v0.3.3"
    }
   ]
  },
  "robotique": {
   "file": "robotique.dock",
-  "version": "1",
-  "source": "modules/robotique: Santein/emuwave d2a0874 (instruments/robotique), fm1-dock",
+  "version": "3",
+  "source": "modules/robotique: Santein/emuwave 547bd5f (instruments/robotique), fm1-dock",
   "by": "Santein",
   "songs": "",
   "title": "ROBOTIQUE",
@@ -1225,5 +1284,124 @@
   "screenshot": "media/screen_robotique.png",
   "accent": "#ecba48",
   "alt": "ROBOTIQUE's screen: the gold helmet, its LED visor, the disco floor and the filter page"
+ },
+ "barkep": {
+  "file": "barkep.dock",
+  "version": "20261206.0",
+  "source": "modules/barkep: areichow/bark-ep v20261206.0 89acc7d (dock/, modules/barkep/take.py), unchanged: the release's .dock byte for byte",
+  "by": "Aaron Reichow (areichow)",
+  "songs": "",
+  "title": "BARK-EP",
+  "module": "BARK-EP",
+  "author_url": "https://github.com/areichow",
+  "original": "https://github.com/areichow/bark-ep",
+  "links": [
+   {
+    "label": "source",
+    "url": "https://github.com/areichow/bark-ep"
+   },
+   {
+    "label": "manual",
+    "url": "https://github.com/areichow/bark-ep/blob/main/docs/MANUAL.md"
+   },
+   {
+    "label": "Frodhes",
+    "url": "https://github.com/leonardoMirabal/frodhes"
+   }
+  ],
+  "license": "GPL-3.0-only (fonts: SIL OFL 1.1)",
+  "voices": "9",
+  "description": "Physically modelled electric pianos, no samples: four Rhodes (Stage 77, Suitcase, Early Felt, Bell Dyno) and two Wurlitzers (140B, 200A) with full stereo effects.",
+  "more": "A fork of Leonardo Mirabal's Frodhes. Compressor, 3-band EQ, five drive models, a resonant filter, tremolo and touch wah, phaser, chorus, a digital, analog or tape delay and room, plate, hall or infinite reverb; an arpeggiator and a looping pattern recorder. Velocity from the FM-1's keys, 14-bit MIDI velocity (CC 88). It needs 260 KiB of flash in one piece.",
+  "save": "Press SAVE, pick U01-U16 with PRESETS or K1, press SAVE again: it saves once the sound has died away. Hold SAVE to undo the last preset load.",
+  "tags": [
+   "keys",
+   "poly",
+   "physical model",
+   "piano",
+   "arpeggiator"
+  ],
+  "kind": "keys",
+  "untested": false,
+  "screenshot": "media/screen_barkep.png",
+  "accent": "#f6384a",
+  "alt": "BARK-EP's PERFORM page: the sound F01 STAGE 77, its tempo, and the knobs DRIVE, FILTER, DELAY and REVERB"
+ },
+ "xchord": {
+  "file": "xchord.dock",
+  "version": "404",
+  "source": "modules/xchord: xrcstrecords/fm1-xchord 74f5305 (v0.4.3: its core and dock glue, unchanged), fm1-dock",
+  "by": "XRCST",
+  "songs": "",
+  "title": "XCHORD",
+  "module": "XCHORD",
+  "author_url": "https://github.com/xrcstrecords",
+  "original": "https://xrcstrecords.github.io/fm1-xchord/",
+  "links": [
+   {
+    "label": "source",
+    "url": "https://github.com/xrcstrecords/fm1-xchord"
+   },
+   {
+    "label": "manual",
+    "url": "https://xrcstrecords.github.io/fm1-xchord/"
+   }
+  ],
+  "license": "GPL-3.0-only",
+  "voices": "MIDI chords and a sequencer: not a synth",
+  "description": "A chord and scale MIDI controller: the keys light the scale, and every key plays a chord or a single note over USB-MIDI, with a 16-step sequencer and strum.",
+  "more": "Per key: complexity, inversion, octave and sus; SCALE, WHITE KEY and NOTES modes, sixteen scales. The sequencer has chords or notes, length, velocity and a CC per step, on its own tempo or MIDI clock. Velocity modes, two CC knob banks, 16 presets, and a preview sound (EPIANO, DUBSTAB, PAD; OFF by default). Bluetooth MIDI goes out through the dock's BLUETOOTH add-on. Leave LOCAL ON: with it OFF the keys send single notes.",
+  "save": "Press SAVE: the state goes into the preset slot shown (SELECT picks one of 16). Settings and the sequence are kept by themselves.",
+  "tags": [
+   "controller",
+   "chords",
+   "sequencer",
+   "midi",
+   "scale"
+  ],
+  "kind": "play",
+  "untested": false,
+  "screenshot": "media/screen_xchord.png",
+  "accent": "#00e0f0",
+  "alt": "XCHORD's screen: the chord Am7 (vi) in C major, its notes lit on the keyboard and the CC knobs"
+ },
+ "kr-1": {
+  "file": "kr-1.dock",
+  "version": "2",
+  "source": "modules/kr-1: cmatsuoka/fm1-dock-module-kr-1 72d767f (v2) with cmatsuoka/libkrypton 25c03f8 (0.4.3) (modules/kr-1/take.py), fm1-dock",
+  "by": "Claudio Matsuoka",
+  "songs": "",
+  "title": "KR-1",
+  "module": "KR-1",
+  "author_url": "https://github.com/cmatsuoka",
+  "original": "https://github.com/cmatsuoka/fm1-dock-module-kr-1",
+  "links": [
+   {
+    "label": "source",
+    "url": "https://github.com/cmatsuoka/fm1-dock-module-kr-1"
+   },
+   {
+    "label": "libkrypton",
+    "url": "https://github.com/cmatsuoka/libkrypton"
+   },
+   {
+    "label": "demo",
+    "url": "https://cmatsuoka.github.io/kr-79"
+   }
+  ],
+  "license": "GPL-3.0-only",
+  "voices": "12 drum sounds",
+  "description": "The Korg KR-55 rhythm machine reconstructed: twelve analog drum voices, 16 groups with A/B/C variations (48 rhythms), intro/fill-in, swing and a six-group volume/pan mixer.",
+  "more": "Its sounds are libkrypton's, an integer-only reconstruction of the KR-55's twelve voices and rhythm sequencer. The white keys pick the groups (held together they combine, as on the panel), the black keys A/B/C and the swing switch; PLAY starts, SEQ plays the intro or a fill-in, KNOB4 sets the tempo (38 to 380 BPM). It follows a MIDI clock (GLO: MIDI, SYNC).",
+  "save": "No sounds to save: SAVE (while stopped) keeps the rhythm, tempo and swing; the mixer is kept by itself. Not listed under Presets.",
+  "tags": [
+   "rhythm",
+   "vintage",
+   "drums"
+  ],
+  "kind": "analog",
+  "screenshot": "media/screen_kr-1.png",
+  "accent": "#e76900",
+  "alt": "KR-1's screen: the rhythm playing, its tempo and the sixteen rhythm keys"
  }
 }

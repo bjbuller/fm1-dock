@@ -3,7 +3,8 @@
  * keys, pads, faders and wheels, K1..K4 as CCs (KNOBS CC), MASTER as CC 7 (MASTER CC7), and MIDI from USB, BLE and
  * the DIN jack -- is one event (in_ev_t) and goes through in_route(): the stages in a fixed order, then the sinks.
  *
- *   FILTER     MIDI CH: MIDI in on that channel only, as channel 1; LOCAL OFF: the unit's own go out only
+ *   FILTER     MIDI CH: MIDI in on that channel only, as channel 1; LOCAL OFF: the unit's own go out only;
+ *              PROG CHG OFF: MIDI in's program change (USB, BLE, the jack, any channel) is dropped
  *   MAP        CC7 VOLUME (MIDI in's CC 7: the host's level); AFTERTOUCH (pressure as one value: at_route)
  *   TRANSPOSE  the unit's own notes, where they are made (in_tr): the host's keys, the SMK-37's outer keys and
  *              pad chords beside them; not a panel synth's own keys (it plays them itself) nor the outer keys and
@@ -74,6 +75,12 @@ static uint32_t h_key_note(uint32_t note, uint32_t k, uint32_t vel)
     int32_t n;
     if (k >= 27u || note > 127u)
         return note;
+#if BOARD_SMK37
+    if (vel && !mod_key0_told && note >= k)     /* (key k asks for its own note before TRANSPOSE, hb_key_note: so the
+                                                 * module's key 0 is note - k, for the outer keys beside them, when it
+                                                 * does not tell it: an add-on built without hb_key0, #149) */
+        mod_key0 = note - k;
+#endif
     if (!vel || ask_held[k] || (ask_taken >> k & 1u))   /* up (or down again, unlet): what it was given */
         return ask_held[k] ? ask_held[k] - 1u : (ask_taken >> k & 1u) ? HB_NO_NOTE : note;
     n = (int32_t)note + in_tr();
@@ -245,6 +252,11 @@ static void in_synth(const hb_module_t *m, const in_ev_t *e)   /* the synth sink
     } else if (e->src == IN_KNOB) {             /* (as CC on channel 1; a band: its front part's) */
         if (m && m->midi) m->midi(0xB0u | in_keys_ch, e->d1, e->d2);
         else if (m && m->cc) m->cc(in_keys_ch, e->d1, e->d2);
+    } else if (e->src == IN_OUTER && (kind == 0x90u || kind == 0x80u) && m && !(m->flags & HB_F_PANEL)) {
+        /* the SMK-37's outer keys to a synth with no keys of its own: as the middle keys, into its note() (they
+         * went into midi(), and a synth that puts its patch's octave on note() only played them an octave or more
+         * from the middle ones: FMINI-1, #149) */
+        play_note(e->sch, e->d1, kind == 0x90u ? e->d2 : 0u);
     } else if (e->src != IN_MASTER) {           /* the SMK-37's extras: as they are (a pad's on channel 10) */
         if (m && m->midi)
             m->midi(e->st, e->d1, e->d2);
@@ -265,6 +277,8 @@ static void in_midi_in(const hb_module_t *m, in_ev_t *e)   /* MIDI in: FILTER, M
     uint32_t s = e->st, d1 = e->d1, d2 = e->d2, ch;
     if (e->src == IN_DIN && (st.spare[1] & OPT_THRU))
         midi_send(s, d1, d2);                   /* MIDI THRU: on to USB and BLE as it came */
+    if ((s & 0xF0u) == 0xC0u && (st.spare[1] & OPT_PC_OFF))
+        return;                                 /* PROG CHG OFF: not to the synth (#214; bank select CCs still go) */
     if (opt_ch() && s < 0xF0u) {                /* MIDI CH: that channel only, to the synth as channel 1 */
         if ((s & 15u) != opt_ch() - 1u)
             return;
