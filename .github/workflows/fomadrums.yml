@@ -20,5 +20,5 @@ jobs:
         python3 tools/hbmod.py --info build/modules/fomadrums.dock
         ls -l build/modules/fomadrums.dock
         base64 -w 160 build/modules/fomadrums.dock | sed 's/^/DOCK64 /'   # (the file from the job's log)
-      test: python3 tests/fomadrums_check.py
+      test: pip install -q numpy && python3 tests/fomadrums_check.py   # (numpy: fomakit.py)
       packages: build/modules/fom*.dock

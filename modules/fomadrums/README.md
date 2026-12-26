@@ -1,10 +1,10 @@
 # FOMADRUMS
 
 A drum machine module for fm1-dock (FM-1 and SMK-37): FOMAJAM's sequencer and drum machines, with Hortator's
-E-FM voices, per-step probability, TUNE and DECAY locks, and a small acoustic kit.
+E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you add and remove one at a time.
 
 * **Tracks:** 8, each one machine and voice: modelled 808, 909, SDS, CR-78 (FOMAJAM), EFM (Hortator's measured FM
-  voices), and ACOUST, the kit pack's 11 one-shots: KICK SNARE XSTICK HITOM LOTOM
+  voices), and the sampled kits installed (below), such as ACOUST's 11 one-shots: KICK SNARE XSTICK HITOM LOTOM
   CHAT OHAT RIDE CRASH1 BRUSH1 (light) BRUSH2 (smack). Velocity plays through.
 * **Patterns:** 16 of 16 steps, accents, ratchets (2/3/4), per-step probability (100..13 %) and TUNE / DECAY locks
   (PATTERN, its LOCK page: SEL flips). Patterns 1-6 hold presets: HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA.
@@ -13,7 +13,6 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and a small acoustic ki
   Elsewhere the bottom row plays tracks 1-8 with velocity and the top row selects a track. The host gives each pad
   three looks (dark, amber, teal; lavender while held), so the kit is colour-coded as amber = kick and toms,
   teal = the rest, and a pad blinks dark when its track plays.
-
 * **Recording:** with REC on and playing, a hit goes to the step it is nearest. One a little early is the next step's,
   which then isn't struck twice.
 
