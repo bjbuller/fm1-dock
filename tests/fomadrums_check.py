@@ -145,14 +145,14 @@ BREAK = "T 20\nE 0 4\nT 30\nB 11\nb 11\nT 40\nE 5 40\nT 60\nB 6\nb 6\nT 90\n"
 
 
 def make_kit():
-    """a drum kit of eight sounds on the tracks' voices, 0.15 s sines of 300 Hz and up by 300: FOMAKIT2's bank"""
+    """a drum kit of eight sounds on the tracks' voices, 0.15 s (the kick 0.05 s) sines of 300 Hz and up by 300: FOMAKIT2's bank"""
     lines = ["kit EIGHT"]
     for i, name in enumerate("KICK@BD SNARE@SD HAT@CH RIDE@OH SNARE2@CP KICK2@LT GHOST@RS CRASH@CY".split()):
         w = OUT / f"fomadrums-kit{i}.wav"
         with wave.open(str(w), "wb") as f:
             f.setparams((1, 2, 22050, 0, "NONE", ""))
             f.writeframes(b"".join(struct.pack("<h", int(20000 * sin(2 * pi * 300 * (i + 1) * n / 22050))) for n in range(3300)))
-        lines.append(f"{name} 0.15 {w.name}")
+        lines.append(f"{name} {0.15 if i else 0.05} {w.name}")
     (OUT / "fomadrums-kit.txt").write_text("\n".join(lines) + "\n")
     subprocess.run([sys.executable, str(SRC / "modules/fomadrums/fomakit.py"), str(OUT / "fomadrums-kit.txt"),
                     str(OUT / "fomadrums-kit.bin")], check=True, stdout=subprocess.DEVNULL)
@@ -165,9 +165,9 @@ def whole_kits():
     banks.unlink(missing_ok=True)
     s = "T 100\nB 16\nb 16\nT 150\n" + "".join(f"P {8 + i} 100\nT {400 + 250 * i}\n" for i in range(8)) + "T 2300\nP 8 100\nP 15 100\nT 2500\n"
     _, x = run("kits", "smk", s + "B 9\nb 9\nT 3300\n", kits, banks)
-    got = [round(pitch(x, 0.16 + 0.25 * i, 0.23 + 0.25 * i) / 300) for i in range(8)]
+    got = [round(pitch(x, 0.155 + 0.25 * i, 0.185 + 0.25 * i) / 300) for i in range(8)]
     check("a whole kit", got == [1, 2, 3, 4, 5, 6, 7, 8], f"< once: the eight pads play the kit's eight sounds, a lane each {got}")
-    a = x[int(2.31 * 44100):int(2.37 * 44100)]
+    a = x[int(2.305 * 44100):int(2.335 * 44100)]
     tone = [abs(sum(v * complex(cos(2 * pi * f * i / 44100), sin(2 * pi * f * i / 44100)) for i, v in enumerate(a))) for f in (300, 2400, 1500)]
     check("lanes together", min(tone[:2]) > 8 * tone[2], "the kick's lane and the crash's sound at once")
     machines = lambda: [song_of(banks)[12 + 16 * t] for t in range(8)]
@@ -217,6 +217,56 @@ def breaks():
     _, x = run("again", "smk", "T 300\nE 0 4\nT 400\nP 3 100\nT 700\n", [*acoust, kit], banks)
     check("break back", abs(pitch(x, 0.42, 0.55) - 500) < 15 and steps_of(banks, 9, 4) == dict(hits),
           "saved without it and the pack added again: the track has its break and its steps")
+
+
+def controls():
+    """the SMK-37's wheel, pedals and faders"""
+    kits, banks = [make_kit(), make_break()], OUT / "fomadrums-banks5.bin"
+    start = "T 100\nB 16\nb 16\nT 150\nE 6 9\nT 700\n"             # the drum kit on all tracks, pattern 10 (empty)
+    bend = lambda v: f"M 0xe0 {(v + 8192) & 127} {(v + 8192) >> 7}\n"
+
+    def onsets(x, t0, t1, gap=0.03):                # (a 300 Hz kick: a hit is a rise after quiet, or a restart)
+        env = [peak(x, t0 + i * 0.002, t0 + i * 0.002 + 0.004) for i in range(int((t1 - t0) / 0.002))]
+        out = []
+        for i in range(4, len(env)):
+            if env[i] > 1.35 * env[i - 4] and env[i] > 5000 and (not out or i * 0.002 - out[-1] > gap):
+                out.append(i * 0.002)
+        return out
+
+    # stopped: the pad held, the wheel at each place, at 120 BPM: 62.5, 125, 250, 500 ms apart
+    for name, v, ms in (("1/32", 8191, 62.5), ("1/16", 3500, 125), ("1/8", -3500, 250), ("1/4", -8192, 500)):
+        _, x = run("roll", "smk", start + bend(v) + "T 750\nH 8 110\nT 2350\nh 8\nT 3300\n", kits)
+        on = onsets(x, 0.7, 3.3)
+        steps = [b - a for a, b in zip(on, on[1:])]
+        check(f"roll {name}", len(on) == int(1600 / ms) + 1 and all(abs(s * 1000 - ms) < 12 for s in steps),
+              f"held, a hit each {ms} ms, none once let go ({len(on)} hits)")
+    _, x = run("centre", "smk", start + "H 8 110\nT 2000\nh 8\nT 2200\n", kits)
+    check("no roll", len(onsets(x, 0.6, 2.2)) == 1, "the wheel at rest: one hit however long it is held")
+    # playing and recorded: the pedal down for the second bar only
+    tail = "T 8700\nB 12\nb 12\nT 9000\nB 9\nb 9\nT 9800\n"
+    for name, v, want, rat in (("1/16", 3500, list(range(4, 12)), 0), ("1/8", -3500, [4, 6, 8, 10], 0), ("1/32", 8191, list(range(4, 12)), 1)):
+        banks.unlink(missing_ok=True)
+        run("rollrec", "smk", start + "T 800\nB 12\nb 12\n" + bend(v) + "T 2700\nM 0xb0 64 127\nT 3290\nH 8 100\nT 4255\nh 8\nT 4500\n"
+            "M 0xb0 64 0\nT 5300\nP 9 100\n" + tail, kits, banks)
+        got = steps_of(banks, 9, 0)
+        song, at = song_of(banks), PATS + 640 * 9 + 128
+        check(f"roll {name} recorded", sorted(got) == want and all((song[at + s] >> 3 & 7) == rat for s in want),
+              f"struck on step 5, let go before 13: steps {[s + 1 for s in got]}{', each a ratchet of 2' if rat else ''}")
+    check("pedal records", steps_of(banks, 9, 0) and not steps_of(banks, 9, 1),
+          "the sustain pedal down is REC; what is played after it is up stays out")
+    # the expression pedal: the crash (2400 Hz) with the toe down, at the heel, and back
+    s = start + "P 15 100\nT 1000\nM 0xb0 11 0\nT 1300\nP 15 100\nT 1600\nM 0xb0 11 127\nT 1900\nP 15 100\nT 2200\n"
+    _, x = run("expr", "smk", s, kits)
+    a, b, c = peak(x, 0.7, 0.9), peak(x, 1.3, 1.5), peak(x, 1.9, 2.1)
+    check("expression", b < a / 20 and abs(c - a) < a / 20, f"toe down open, heel closed: {a}, {b}, {c}")
+    # the faders' fourth bank: FILTER DRIVE REVERB DELAY; a fader takes over once it moves
+    banks.unlink(missing_ok=True)
+    s = start + "B 15\nb 15\nT 750\nB 15\nb 15\nT 800\nB 15\nb 15\nT 850\n"
+    s += "".join(f"M 0xb0 {70 + i} 10\nT {870 + 40 * i}\nM 0xb0 {70 + i} {90 + i}\nT {890 + 40 * i}\n" for i in range(4))
+    run("fx", "smk", s + "T 1100\nB 9\nb 9\nT 1900\n", kits, banks)
+    d = song_of(banks)
+    got = (d[12 + 128 + 5], d[7], d[12 + 8], d[12 + 3])
+    check("fx faders", got == (90, 91, 92, 93), f"FADER BANK three times: FILTER, DRIVE, REVERB, DELAY {got}")
 
 
 def colors():
@@ -295,6 +345,7 @@ def main():
     whole_kits()
     breaks()
     layers()
+    controls()
     colors()
     pops()
     print(f"{len(failures)} failed" if failures else "all ok")

@@ -100,7 +100,13 @@ void fx_chorus(const int32_t *in, int32_t *out, uint32_t n) {
 static int32_t f1, f2; /* its state, Q8 (so a low cutoff's tiny steps add up) */
 
 static void filter(int32_t *x, uint32_t n) {
+  static int pedal = 64; /* (it glides to where the pedal is) */
+  int to = pedal_filter;
+  pedal += to > pedal + 3 ? 3 : to < pedal - 3 ? -3 : to - pedal;
   int f = song.filter;
+  if (pedal < 64 && (f >= 64 || pedal < f)) { /* the pedal closes it further than the knob */
+    f = pedal;
+  }
   if (f == 64) {
     f1 = f2 = 0;
     return;

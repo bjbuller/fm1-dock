@@ -19,6 +19,13 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   which then isn't struck twice. How hard each was is kept. A different sound on a step that has one is added to it (a
   third takes the second's place); two slices of a break sound together when they are struck together. Stopped, REC
   writes each hit to the cursor's step and moves on; hits at once share a step.
+* **SMK-37 pitch wheel:** how fast a held pad (or key) rolls: up a little 1/16, all the way 1/32, down a little 1/8, all
+  the way 1/4; at rest it plays once. While playing, a roll keeps to the steps from the one it was struck on, swing
+  too; with REC on each of its hits is recorded, a 1/32 as a step with a ratchet of two.
+* **SMK-37 pedal** (the dock's OPTIONS > PEDAL): a sustain pedal is REC for as long as it is down. An expression pedal
+  closes the master filter, toe down open, over whatever FILTER is set to; it isn't saved with the song.
+* **SMK-37 faders:** FADER BANK steps them through the knobs on screen, the levels of tracks 1-4, of 5-8, and the
+  effects: the master FILTER and DRIVE, the chosen track's REVERB and DELAY.
 
 ## Kits
 

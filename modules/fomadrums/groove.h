@@ -96,6 +96,16 @@ extern volatile uint32_t scope_at; /* where the next frame goes (it only counts 
 
 void engine_tempo(void);             /* after the tempo or the delay time change */
 void live_on(int t, int v, int vel); /* play track t now: a drum voice */
+/* rolls: a voice held on a track plays again and again, from the step it was struck on, in half steps (ROLL_*) */
+enum { ROLL_OFF = 0, ROLL_32 = 1, ROLL_16 = 2, ROLL_8 = 4, ROLL_4 = 8 };
+extern volatile uint8_t roll_rate;
+void roll_hold(int t, int v, int vel); /* v is held down on t (after its live_on) */
+void roll_let(int t);
+typedef struct {
+  uint8_t t, v, vel, pattern, step, half; /* half: in the middle of the step (a 1/32's second) */
+} rolled_t;
+int roll_next(rolled_t *r);          /* the rolls' hits while playing, for REC: 0 none left */
+extern volatile uint8_t pedal_filter; /* an expression pedal on the master filter: 64 open, below it a low-pass */
 int step_nearest(int *early);        /* the step nearest to now; early: it is the next one, which has yet to play */
 void step_played(int t, int s, int v); /* t's step s had v just played by hand, early: when it comes v isn't struck again */
 void midi_out(int status, int d1, int d2); /* a message out over MIDI, sent in order with the notes */

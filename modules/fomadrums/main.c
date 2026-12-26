@@ -1266,6 +1266,20 @@ static void turn(int id, int e) {
 /* ---- the keys: on PATTERN and MIX, white keys are steps / mutes and black keys tracks; else they play */
 static int8_t white_of[KEY_COUNT], black_of[KEY_COUNT];
 
+static void put_hit(pattern_t *p, int t, int s, int v, int vel, int add) { /* a hit on a step; add: beside what it has */
+  if (!(p->flag[t][s] & STEP_ON) || !add) {
+    int rolls = p->flag[t][s] & STEP_RAT;
+    step_clear(p, t, s);
+    p->val[t][s] = (uint8_t)v;
+    p->flag[t][s] = (uint8_t)(STEP_ON | rolls);
+  }
+  if (p->val[t][s] == v) {
+    step_set_vel(p, t, s, vel);
+  } else {
+    step_set_two(p, t, s, v, vel);
+  }
+}
+
 /* with REC: into the step nearest (a little early is the next one's, which then isn't struck twice), or (stopped) into
  * the cursor's, which then moves on. Two different sounds on a step both stay, a third takes the second's place */
 static void record(int t, int v, int vel) {
@@ -1286,17 +1300,7 @@ static void record(int t, int v, int vel) {
     s = struck_s;
     add = struck_t == t;
   }
-  if (!(p->flag[t][s] & STEP_ON) || !add) {
-    int rolls = p->flag[t][s] & STEP_RAT;
-    step_clear(p, t, s);
-    p->val[t][s] = (uint8_t)v;
-    p->flag[t][s] = (uint8_t)(STEP_ON | rolls);
-  }
-  if (p->val[t][s] == v) {
-    step_set_vel(p, t, s, vel);
-  } else {
-    step_set_two(p, t, s, v, vel);
-  }
+  put_hit(p, t, s, v, vel, add);
   if (!playing && s == cursor) {
     struck_t = (int8_t)t;
     struck_s = (int8_t)s;
@@ -1308,6 +1312,29 @@ static void record(int t, int v, int vel) {
     draw_row(t);
   }
   dirty = 1;
+}
+
+/* what a roll played, with REC: each hit on its step, and a 1/32's second one makes the step a ratchet of two */
+static void record_rolls(void) {
+  rolled_t r;
+  while (roll_next(&r)) {
+    if (!rec) {
+      continue;
+    }
+    pattern_t *p = &song.pat[r.pattern];
+    uint8_t *f = &p->flag[r.t][r.step];
+    if (r.half) {
+      if ((*f & STEP_ON) && !(*f & STEP_RAT)) {
+        *f |= 1 << RAT_SHIFT;
+      }
+    } else {
+      put_hit(p, r.t, r.step, r.v, r.vel, 1);
+    }
+    if (page == PG_PATTERN && p == pat()) {
+      draw_cell(r.t, r.step);
+    }
+    dirty = 1;
+  }
 }
 
 /* a drum voice, now; it is also what new steps get */
@@ -1390,10 +1417,26 @@ static void keys_mix(void) {
   }
 }
 
+/* a key or a pad held on a track: the last one down is what its roll plays (PITCH, bend_in) */
+static uint8_t holder[TRACKS]; /* 1 + the key, or 1 + KEY_COUNT + the pad */
+static void hold(int who, int t, int v, int vel) {
+  holder[t] = (uint8_t)who;
+  roll_hold(t, v, vel);
+}
+static void let_go(int who) {
+  for (int t = 0; t < TRACKS; t++) {
+    if (holder[t] == who) {
+      holder[t] = 0;
+      roll_let(t);
+    }
+  }
+}
+
 static void keys_play(void) {
   for (int k = 0; k < KEY_COUNT; k++) {
     if (key_pressed(k) && key_voice(track, k) >= 0) {
       play(track, key_voice(track, k), key_velocity(k));
+      hold(1 + k, track, key_voice(track, k), key_velocity(k));
     }
   }
 }
@@ -1416,9 +1459,11 @@ static void pads(void) {
     } else if (pads_slices()) {
       if (machine_has(machine_of(track), p)) {
         play(track, p, pad_velocity(p));
+        hold(1 + KEY_COUNT + p, track, p, pad_velocity(p));
       }
     } else if (p >= 8) {
       play(p - 8, song.track[p - 8].voice, pad_velocity(p));
+      hold(1 + KEY_COUNT + p, p - 8, song.track[p - 8].voice, pad_velocity(p));
     } else {
       set_track(p);
     }
@@ -1616,11 +1661,58 @@ static void midi_note(int t, int on, int off, int d1, int d2) {
   }
 }
 
+/* ---- the SMK-37's wheel and pedal. PITCH sets how fast a held pad or key rolls: up a little 1/16, all the way 1/32,
+ * down a little 1/8, all the way 1/4, let go none. A switch pedal is REC while it is down; an expression pedal closes
+ * the master filter from the toe (open) to the heel */
+static void bend_in(int v) { /* -8192 .. 8191 */
+  static const uint8_t RATE[5] = {ROLL_4, ROLL_8, ROLL_OFF, ROLL_16, ROLL_32};
+  static const char *const NAME[5] = {"ROLL 1/4", "ROLL 1/8", "", "ROLL 1/16", "ROLL 1/32"};
+  static int zone;                         /* -2 .. 2 */
+  int a = v < 0 ? -v : v, was = zone < 0 ? -zone : zone;
+  int z = a > (was == 2 ? 5400 : 6000) ? 2 : a > (was ? 900 : 1300) ? 1 : 0; /* (a little apart, so no edge flutters) */
+  if (z && (zone < 0) != (v < 0)) {
+    was = 0;
+  }
+  zone = v < 0 ? -z : z;
+  roll_rate = RATE[zone + 2];
+  if (z > was) {
+    toast(NAME[zone + 2]);
+  }
+}
+
+static void set_rec(int on) {
+  if (rec != on) {
+    rec = on;
+    toast(rec ? "REC ON" : "REC OFF");
+    draw_transport();
+  }
+}
+
+static int pedals_in(int cc, int val) { /* 1: it was a pedal's */
+  static int down;
+  if (cc == 11) {
+    pedal_filter = (uint8_t)(val >= 126 ? 64 : 8 + val * 56 / 127);
+  } else if (cc == 64) {
+    if (down != (val >= 64)) {
+      down = val >= 64;
+      set_rec(down);
+    }
+  }
+  return cc == 11 || cc == 64;
+}
+
 static void midi_in(void) {
   uint8_t st, d1, d2;
   while (midi_read(&st, &d1, &d2)) {
     mlog[mlog_n % MLOG][0] = st, mlog[mlog_n % MLOG][1] = d1, mlog[mlog_n % MLOG][2] = d2; /* for the MIDI IN page */
     mlog_n++;
+    if ((st & 0xF0) == 0xE0) {
+      bend_in((d1 | d2 << 7) - 8192);
+      continue;
+    }
+    if ((st & 0xF0) == 0xB0 && pedals_in(d1, d2)) {
+      continue;
+    }
     int ch = st & 0x0F;
     int on = (st & 0xF0) == 0x90 && d2, off = (st & 0xF0) == 0x80 || ((st & 0xF0) == 0x90 && !d2);
     for (int t = 0; t < TRACKS; t++) {
@@ -1828,9 +1920,11 @@ void setup(void) {
 }
 
 /* ---- the SMK-37's faders: the four on-screen controls, like KNOB1-4 (K5-K8), but each sets its whole range. FADER
- * BANK turns them into a mixer instead: the levels of tracks 1-4 or 5-8, then back. A fader takes over only once
+ * BANK turns them into a mixer instead: the levels of tracks 1-4 or 5-8, then into the effects (the master FILTER and
+ * DRIVE, the track's REVERB and DELAY), then back. A fader takes over only once
  * it moves (also after what it controls changes: page, track, bank), so nothing jumps. (The FM-1 has none) */
-#define FBANKS (1 + (TRACKS + FADER_COUNT - 1) / FADER_COUNT) /* 0: the screen; 1..: the mixer */
+#define FB_FX (1 + (TRACKS + FADER_COUNT - 1) / FADER_COUNT) /* 0: the screen; 1..: the mixer; then the effects */
+#define FBANKS (FB_FX + 1)
 static int fbank;
 static void fader_set(int id, int val) { /* a fader's 0..127 over the parameter's range, as a CC (cc_in) */
   int lo = plo(id), hi = phi(id), v = lo + (val * (hi - lo) + 63) / 127;
@@ -1846,7 +1940,8 @@ static void faders(void) {
   static int last[FADER_COUNT] = {-1, -1, -1, -1}, what[FADER_COUNT];
   for (int i = 0; i < FADER_COUNT; i++) {
     int v = fader(i), t = (fbank - 1) * FADER_COUNT + i;
-    int w = fbank ? 1000 + t : knobs[i] << 8 | track; /* what it controls now */
+    static const uint8_t FXS[FADER_COUNT] = {P_FILTER, P_DRIVE, P_RSEND, P_SEND};
+    int w = fbank == FB_FX ? 2000 + i + (i >= 2 ? track * 8 : 0) : fbank ? 1000 + t : knobs[i] << 8 | track; /* what it controls now */
     if (w != what[i]) {
       what[i] = w;
       last[i] = -1;
@@ -1859,7 +1954,9 @@ static void faders(void) {
     if (!moved) {
       continue;
     }
-    if (fbank && t < TRACKS) {
+    if (fbank == FB_FX) {
+      fader_set(FXS[i], v);
+    } else if (fbank && t < TRACKS) {
       cc_in(0, t, 7, v); /* as CC 7 does: the track's LEVEL, shown where it shows */
     } else if (!fbank && knobs[i] != P_NONE && has_param(knobs[i])) {
       fader_set(knobs[i], v);
@@ -2037,7 +2134,7 @@ void loop(void) {
     set_playing(!playing);
   }
   if (button_pressed(BTN_FADER_BANK)) { /* the SMK-37's own buttons */
-    static const char *const BANK[FBANKS] = {"FADERS ON SCREEN", "FADERS LEVEL 1-4", "FADERS LEVEL 5-8"};
+    static const char *const BANK[FBANKS] = {"FADERS ON SCREEN", "FADERS LEVEL 1-4", "FADERS LEVEL 5-8", "FADERS FX"};
     fbank = (fbank + 1) % FBANKS;
     toast(BANK[fbank]);
   }
@@ -2045,9 +2142,7 @@ void loop(void) {
     pick_kit(button_pressed(BTN_RIGHT) ? 1 : -1);
   }
   if (button_pressed(BTN_REC)) {
-    rec = !rec;
-    toast(rec ? "REC ON" : "REC OFF");
-    draw_transport();
+    set_rec(!rec);
   }
   if (button_pressed(BTN_SAVE)) {
     if (playing) {
@@ -2084,7 +2179,18 @@ void loop(void) {
     keys_play();
   }
   pads();
+  for (int k = 0; k < KEY_COUNT; k++) {
+    if (key_released(k)) {
+      let_go(1 + k);
+    }
+  }
+  for (int i = 0; i < PAD_COUNT; i++) {
+    if (pad_released(i)) {
+      let_go(1 + KEY_COUNT + i);
+    }
+  }
   midi_in();
+  record_rolls();
   faders();
   if (page == PG_SCOPE) {
     draw_scope(0);

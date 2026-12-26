@@ -29,7 +29,8 @@ static int clamp(int v, int lo, int hi) {
 
 /* ---- requests from loop(): loop() queues them, audio() carries them out */
 enum { EV_ON,
-       EV_OFF,
+       EV_HOLD, /* a roll's voice held on a track, */
+       EV_LET,  /* and let go */
        EV_MIDI };
 #define QLEN 64
 static struct {
@@ -50,6 +51,8 @@ static void push(int kind, int a, int b, int c) {
 }
 
 void live_on(int t, int v, int vel) { push(EV_ON, t, v, vel); }
+void roll_hold(int t, int v, int vel) { push(EV_HOLD, t, v, vel); }
+void roll_let(int t) { push(EV_LET, t, 0, 0); }
 void midi_out(int status, int d1, int d2) { push(EV_MIDI, status, d1, d2); }
 
 /* ---- the clock: a 16th's frames at the tempo (the song's, or the clock's coming in) */
@@ -118,6 +121,68 @@ void step_played(int t, int s, int v) {
   skip[t] = (uint8_t)(s + 1);
 }
 
+/* ---- rolls: what is held on each track, played on the steps from the one it was struck on (so they swing too), and at
+ * 1/32 in the middle of each. Stopped, they run at the tempo from the strike */
+volatile uint8_t roll_rate, pedal_filter = 64;
+static struct {
+  uint8_t on, v, vel;
+  uint32_t from;  /* the step (nstep) it was struck on */
+  uint32_t since; /* frames since its last hit */
+} held[TRACKS];
+static uint32_t nstep; /* steps played, ever */
+static uint8_t half_done;
+#define RQ 32u
+static rolled_t rq[RQ]; /* audio() writes it, loop() reads */
+static volatile uint32_t rq_w, rq_r;
+
+int roll_next(rolled_t *r) {
+  if (rq_r == rq_w) {
+    return 0;
+  }
+  *r = rq[rq_r % RQ];
+  rq_r++;
+  return 1;
+}
+
+static void roll_hit(int t, int half) {
+  drums_hit(t, held[t].v, held[t].vel, NO_LOCK, NO_LOCK);
+  held[t].since = 0;
+  if (playing && rq_w - rq_r < RQ) {
+    rq[rq_w % RQ] = (rolled_t){(uint8_t)t, held[t].v, held[t].vel, cur_pattern, (uint8_t)play_step, (uint8_t)half};
+    rq_w++;
+  }
+}
+
+static void roll_start(int t, int v, int vel) {
+  held[t].v = (uint8_t)v;
+  held[t].vel = (uint8_t)vel;
+  held[t].from = nstep + (playing && 2 * step_at >= step_len); /* (as step_nearest: a little early is the next) */
+  held[t].since = 0;
+  held[t].on = 1;
+}
+
+/* a step starts: does t's roll play on it? (not just after the strike itself) */
+static int roll_step(int t) {
+  int32_t d = (int32_t)(nstep - held[t].from);
+  return held[t].on && roll_rate && d > 0 && (roll_rate < 4 || !((uint32_t)d % (roll_rate / 2u))) &&
+         held[t].since > step_len / 4;
+}
+
+static void roll_run(uint32_t n) { /* between the steps, and when stopped */
+  int mid = playing && roll_rate == ROLL_32 && play_step >= 0 && !half_done && 2 * step_at >= step_len;
+  half_done |= (uint8_t)mid;
+  for (int t = 0; t < TRACKS; t++) {
+    if (!held[t].on) {
+      continue;
+    }
+    held[t].since += n;
+    if (playing ? mid && (int32_t)(nstep - held[t].from) >= 0 && held[t].since > step_len / 4
+                : roll_rate && held[t].since >= step_base() * roll_rate / 2) {
+      roll_hit(t, 1);
+    }
+  }
+}
+
 static uint8_t tick6;    /* the clock's tick in the step: a step on every 6th */
 static int32_t swing_in; /* a swung step waiting: the frames until it plays (-1: none) */
 
@@ -133,11 +198,17 @@ static void next_step(void) {
   uint32_t base = step_base(), even = 2 * base * (200 + song.swing) / 400; /* swing 0..100: 50% .. 75% of the pair */
   step_len = (s & 1) ? 2 * base - even : even;
   step_at = 0;
+  nstep++;
+  half_done = 0;
   for (int t = 0; t < TRACKS; t++) {
     uint8_t f = p->flag[t][s];
     uint32_t by_hand = skip[t] == s + 1 ? skip_v[t] : 0;
     skip[t] = 0;
     rat[t].left = 0;
+    if (roll_step(t)) {
+      roll_hit(t, 0);
+      by_hand |= 1u << (held[t].v & 31); /* (the step's own hit of it would be a second one) */
+    }
     if (!(f & STEP_ON) || (song.mute >> t & 1)) {
       continue;
     }
@@ -182,6 +253,9 @@ static void tick(void) {
 static void transport(int on, int resume) {
   static int8_t stop_step;
   static uint8_t stop_tick;
+  for (int t = 0; t < TRACKS; t++) { /* (a roll held on goes from here) */
+    held[t].from = nstep;
+  }
   if (!on) {
     stop_step = play_step, stop_tick = tick6;
     play_step = -1;
@@ -256,6 +330,10 @@ void audio(int32_t *out, uint32_t frames) {
       midi_send(queue[q].a, queue[q].b, queue[q].c);
     } else if (kind == EV_ON) {
       drums_hit(t, queue[q].b, queue[q].c, NO_LOCK, NO_LOCK);
+    } else if (kind == EV_HOLD) {
+      roll_start(t, queue[q].b, queue[q].c);
+    } else if (kind == EV_LET) {
+      held[t].on = 0;
     }
     q_tail = (q + 1) & (QLEN - 1);
   }
@@ -303,6 +381,7 @@ void audio(int32_t *out, uint32_t frames) {
     } else {
       cur_pattern = song.pattern;
     }
+    roll_run(n);
     render(i, n);
   }
   int32_t fb = song.dfdbk * 230;

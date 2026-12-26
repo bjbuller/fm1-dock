@@ -11,6 +11,7 @@
  *   K k vel / k k   a note key down / up
  *   E enc clicks    an encoder turned
  *   P pad vel       an SMK-37 pad struck (0..7 the top row, 8..15 the bottom one): its note on channel 10
+ *   H / h pad vel   a pad held down / let go
  *   M st d1 d2      a MIDI message in
  *   SHOT name       the screen now, OUT-name.ppm; the pads' lights printed
  *   LEDS            the pads' lights printed
@@ -215,7 +216,9 @@ int main(int argc, char **argv)
             uint32_t note = a < 8 ? 44u + (uint32_t)a : 36u + (uint32_t)a - 8u;
             hb_module.midi(0x99u, note, (uint32_t)b);
             hb_module.midi(0x89u, note, 0);
-        } else if (!strcmp(cmd, "M") && sscanf(line, "%*s %i %i %i", &a, &b, &c) == 3) hb_module.midi((uint32_t)a, (uint32_t)b, (uint32_t)c);
+        } else if ((!strcmp(cmd, "H") || !strcmp(cmd, "h")) && sscanf(line, "%*s %d %d", &a, &b) >= 1)
+            hb_module.midi(cmd[0] == 'H' ? 0x99u : 0x89u, a < 8 ? 44u + (uint32_t)a : 28u + (uint32_t)a, (uint32_t)b);
+        else if (!strcmp(cmd, "M") && sscanf(line, "%*s %i %i %i", &a, &b, &c) == 3) hb_module.midi((uint32_t)a, (uint32_t)b, (uint32_t)c);
         else if (!strcmp(cmd, "SHOT") && sscanf(line, "%*s %63s", name) == 1) {
             shot(argv[1], name);
             print_pads(name);

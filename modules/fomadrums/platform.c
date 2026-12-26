@@ -34,7 +34,7 @@ static int32_t ev_enc[ENC_COUNT];
 static uint32_t ps_kdown, ps_kup, ps_bdown, ps_bup; /* this pass's */
 static int32_t ps_enc[ENC_COUNT];
 static uint8_t key_vel[KEY_COUNT];
-static uint32_t ev_pads, ps_pads;
+static uint32_t ev_pads, ps_pads, ev_padsup, ps_padsup;
 static uint8_t pad_vel[PAD_COUNT];
 
 static void hb_ui(uint32_t ev, int32_t arg)
@@ -78,8 +78,8 @@ static void hb_ui(uint32_t ev, int32_t arg)
 static void pass_begin(void)                       /* what loop() sees this pass */
 {
     int e;
-    ps_kdown = ev_kdown, ps_kup = ev_kup, ps_bdown = ev_bdown, ps_bup = ev_bup, ps_pads = ev_pads;
-    ev_kdown = ev_kup = ev_bdown = ev_bup = ev_pads = 0;
+    ps_kdown = ev_kdown, ps_kup = ev_kup, ps_bdown = ev_bdown, ps_bup = ev_bup, ps_pads = ev_pads, ps_padsup = ev_padsup;
+    ev_kdown = ev_kup = ev_bdown = ev_bup = ev_pads = ev_padsup = 0;
     for (e = 0; e < ENC_COUNT; e++) {
         ps_enc[e] = ev_enc[e];
         ev_enc[e] = 0;
@@ -97,6 +97,7 @@ int button_pressed(int b) { return b >= 0 && b < BTN_COUNT && (ps_bdown >> b & 1
 int button_released(int b) { return b >= 0 && b < BTN_COUNT && (ps_bup >> b & 1u); }
 int32_t encoder(int e) { return e >= 0 && e < ENC_COUNT ? ps_enc[e] : 0; }
 int pad_pressed(int p) { return p >= 0 && p < PAD_COUNT && (ps_pads >> p & 1u); }
+int pad_released(int p) { return p >= 0 && p < PAD_COUNT && (ps_padsup >> p & 1u); }
 int pad_velocity(int p) { return p >= 0 && p < PAD_COUNT && pad_vel[p] ? pad_vel[p] : 100; }
 
 static int8_t fader_v[FADER_COUNT] = {-1, -1, -1, -1};
@@ -258,8 +259,10 @@ static void hb_midi(uint32_t st, uint32_t d1, uint32_t d2)
         uint32_t p = d1 >= 44u ? d1 - 44u : d1 - 36u + 8u;
         if (st == 0x99u && d2) {
             ev_pads |= 1u << p;
+            ev_padsup &= ~(1u << p);               /* (let go and struck again in one pass: it is held) */
             pad_vel[p] = (uint8_t)d2;
-        }
+        } else
+            ev_padsup |= 1u << p;
         return;
     }
     if (board_smk && (st & 0xF0u) == 0xB0u && d1 >= 70u && d1 <= 73u) {          /* a fader */
@@ -449,6 +452,6 @@ HB_DESC = {
     .draw = hb_draw,
     .params = PARAMS,
     .n_params = 0,
-    .flags = HB_F_SCREEN | HB_F_PANEL | HB_F_MIDI_RT | HB_F_XBTN,
+    .flags = HB_F_SCREEN | HB_F_PANEL | HB_F_MIDI_RT | HB_F_XBTN | HB_F_EXPR,
     .midi = hb_midi,
 };
