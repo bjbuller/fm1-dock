@@ -137,6 +137,10 @@ void drums_render(int t, int32_t *out, uint32_t n); /* track t's drums, at its l
 const char *hx_kit_name(int k);
 const char *hx_kit_label(int k);
 int hx_has(int k, int v);          /* 1: kit k plays voice v (V_BD ..) */
+/* the mod wheel, 0..127: every drum dies sooner, over its own DECAY and the locks, a ringing one too; 0: as they are */
+extern volatile uint8_t tight;
+#define TIGHT_HOLD 353u              /* the first 8 ms are never touched: the attack stays */
+uint32_t tight_coef(void);           /* what a voice's level falls by a frame once past that, Q31; 0: not at all */
 void hx_hit(int t, int k, int v, int vel, int tune, int decay, int tone, int extra);
 void hx_render(int t, int32_t *out, uint32_t n);
 void hx_cut(int t);                /* the track's voices off now (their last sample to drums_tail) */

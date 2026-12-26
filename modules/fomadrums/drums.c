@@ -317,6 +317,7 @@ typedef struct {
   svf_t s1, s2;
   int32_t lp1, lp2, ca, cb, chk;
   int32_t m[6]; /* amounts, per kind */
+  int32_t tgt;        /* the mod wheel's level, Q30 (tight_coef) */
   int32_t gain, last; /* last: its last sample out */
   uint8_t kind, voice, on, choke;
 } dv_t;
@@ -358,6 +359,13 @@ static inline int32_t ima_next(const uint8_t *d, uint32_t n, int32_t *pred, int3
   return *pred;
 }
 
+volatile uint8_t tight;
+/* a fall to 1/e in ~1 s with the wheel just up, ~28 ms all the way up */
+uint32_t tight_coef(void) {
+  int w = tight;
+  return w ? TAU[160 - w * 62 / 127] : 0;
+}
+
 static void env_start(dv_t *v, int i, int tau) {
   v->env[i] = FULL;
   v->coef[i] = TAU[clamp(tau, 0, 255)];
@@ -368,7 +376,7 @@ static void voice_start(dv_t *v, const track_t *d, int m, int voice, int semis) 
   semis += (d->tune - 64) * 12 / 64;
   v->kind = 0;
   v->t = 0;
-  v->chk = FULL;
+  v->chk = v->tgt = FULL;
   v->choke = 0;
   v->lp1 = v->lp2 = 0;
   for (int i = 0; i < 6; i++) {
@@ -536,7 +544,7 @@ static void drum_hit(int t, int v, int vel, int ltune, int ldecay) {
 /* one voice into out for n frames */
 static void voice_render(dv_t *v, int32_t *out, uint32_t n) {
   const patch_t *p = v->p;
-  uint32_t choke = TAU[TAU_CHOKE];
+  uint32_t choke = TAU[TAU_CHOKE], tc = tight_coef();
   for (uint32_t i = 0; i < n; i++) {
     int32_t x = 0, quiet = 0, bp, hp;
     switch (v->kind) {
@@ -679,6 +687,13 @@ static void voice_render(dv_t *v, int32_t *out, uint32_t n) {
       v->chk = decay(v->chk, choke);
       x = scale(x, v->chk);
       quiet |= v->chk < (FULL >> 10);
+    }
+    if (tc && v->t >= TIGHT_HOLD) {
+      v->tgt = decay(v->tgt, tc);
+      quiet |= v->tgt < (FULL >> 11);
+    }
+    if (v->tgt < FULL) { /* (the wheel back down: it stays where it fell to, the next hit is whole) */
+      x = scale(x, v->tgt);
     }
     v->t++;
     x = (int32_t)(((int64_t)x * v->gain) >> 15);

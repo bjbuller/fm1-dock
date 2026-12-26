@@ -11,7 +11,9 @@
 #include "drums.h"
 
 #define TRACKS 8                                   /* (groove.h's) */
-void drums_tail(int t, int32_t y);                 /* (groove.h's, which has another track_t) */
+uint32_t tight_coef(void);                         /* (these two are groove.h's, which has another track_t) */
+#define TIGHT_HOLD 353u
+void drums_tail(int t, int32_t y);
 void *memset(void *d, int c, __SIZE_TYPE__ n);
 
 /* ---- what Hortator's core.h has for its models */
@@ -247,6 +249,8 @@ static struct {
     uint8_t model, slot;
     int32_t gain;                                  /* the track's level x the velocity, Q15 */
     int32_t last;                                  /* its last sample out */
+    int32_t tgt;                                   /* the mod wheel's level, Q30 (drums.c) */
+    uint32_t at;                                   /* frames since it was struck */
     int32_t fade;                                  /* a choke: falling, Q15 (0: none) */
 } hv[TRACKS][HXV];
 static uint32_t hx_age;
@@ -290,6 +294,8 @@ void hx_hit(int tr, int k, int v, int vel, int tune, int decay, int tone, int ex
         hv[tr][pick].slot = (uint8_t)v;
         hv[tr][pick].gain = vel < 0 ? 0 : vel > 127 ? 32767 : vel * 258;
         hv[tr][pick].fade = 0;
+        hv[tr][pick].tgt = 1 << 30;
+        hv[tr][pick].at = 0;
     }
 }
 
@@ -314,7 +320,7 @@ void hx_choke(int tr)
 void hx_render(int tr, int32_t *out, uint32_t n)
 {
     int32_t x[CTL];
-    uint32_t i, j;
+    uint32_t i, j, tc = tight_coef();
     if (tr < 0 || tr >= TRACKS || n > CTL)
         return;
     for (i = 0; i < HXV; i++) {
@@ -331,6 +337,14 @@ void hx_render(int tr, int32_t *out, uint32_t n)
                 if (hv[tr][i].fade < 64)
                     hv[tr][i].v.active = 0;
             }
+            if (tc && hv[tr][i].at >= TIGHT_HOLD) {
+                hv[tr][i].tgt = (int32_t)(((int64_t)hv[tr][i].tgt * tc) >> 31);
+                if (hv[tr][i].tgt < 1 << 19)
+                    hv[tr][i].v.active = 0;
+            }
+            hv[tr][i].at++;
+            if (hv[tr][i].tgt < 1 << 30)
+                y = (int32_t)(((int64_t)y * hv[tr][i].tgt) >> 30);
             out[j] += y;
             hv[tr][i].last = y;
         }

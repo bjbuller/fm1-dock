@@ -1663,7 +1663,7 @@ static void midi_note(int t, int on, int off, int d1, int d2) {
 
 /* ---- the SMK-37's wheel and pedal. PITCH sets how fast a held pad or key rolls: up a little 1/16, all the way 1/32,
  * down a little 1/8, all the way 1/4, let go none. A switch pedal is REC while it is down; an expression pedal closes
- * the master filter from the toe (open) to the heel */
+ * the master filter from the toe (open) to the heel. MOD makes every drum shorter */
 static void bend_in(int v) { /* -8192 .. 8191 */
   static const uint8_t RATE[5] = {ROLL_4, ROLL_8, ROLL_OFF, ROLL_16, ROLL_32};
   static const char *const NAME[5] = {"ROLL 1/4", "ROLL 1/8", "", "ROLL 1/16", "ROLL 1/32"};
@@ -1688,9 +1688,25 @@ static void set_rec(int on) {
   }
 }
 
-static int pedals_in(int cc, int val) { /* 1: it was a pedal's */
+static void tighten(int val) { /* the mod wheel: played, not saved with the song */
+  char s[16];
+  int n = 0;
+  tight = (uint8_t)val;
+  put(s, &n, "TIGHT ");
+  if (val) {
+    put_int(s, &n, val);
+  } else {
+    put(s, &n, "OFF");
+  }
+  s[n] = 0;
+  toast(s);
+}
+
+static int pedals_in(int cc, int val) { /* 1: it was one's, or the mod wheel's */
   static int down;
-  if (cc == 11) {
+  if (cc == 1) {
+    tighten(val);
+  } else if (cc == 11) {
     pedal_filter = (uint8_t)(val >= 126 ? 64 : 8 + val * 56 / 127);
   } else if (cc == 64) {
     if (down != (val >= 64)) {
@@ -1698,7 +1714,7 @@ static int pedals_in(int cc, int val) { /* 1: it was a pedal's */
       set_rec(down);
     }
   }
-  return cc == 11 || cc == 64;
+  return cc == 1 || cc == 11 || cc == 64;
 }
 
 static void midi_in(void) {

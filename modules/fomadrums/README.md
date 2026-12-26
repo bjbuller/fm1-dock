@@ -22,6 +22,8 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
 * **SMK-37 pitch wheel:** how fast a held pad (or key) rolls: up a little 1/16, all the way 1/32, down a little 1/8, all
   the way 1/4; at rest it plays once. While playing, a roll keeps to the steps from the one it was struck on, swing
   too; with REC on each of its hits is recorded, a 1/32 as a step with a ratchet of two.
+* **SMK-37 mod wheel:** tightens the kit: down, every drum rings as it is set; further up, each one is cut shorter, its
+  attack left whole. It isn't saved with the song, and it changes no DECAY.
 * **SMK-37 pedal** (the dock's OPTIONS > PEDAL): a sustain pedal is REC for as long as it is down. An expression pedal
   closes the master filter, toe down open, over whatever FILTER is set to; it isn't saved with the song.
 * **SMK-37 faders:** FADER BANK steps them through the knobs on screen, the levels of tracks 1-4, of 5-8, and the

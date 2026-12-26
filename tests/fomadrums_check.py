@@ -259,6 +259,19 @@ def controls():
     _, x = run("expr", "smk", s, kits)
     a, b, c = peak(x, 0.7, 0.9), peak(x, 1.3, 1.5), peak(x, 1.9, 2.1)
     check("expression", b < a / 20 and abs(c - a) < a / 20, f"toe down open, heel closed: {a}, {b}, {c}")
+    # the mod wheel: every kind of kit shorter, the attack as it was, and back
+    def length(x, t):                           # ms until it stays under a tenth of its peak
+        env = [peak(x, t + i * 0.005, t + i * 0.005 + 0.01) for i in range(150)]
+        return max(i for i, e in enumerate(env) if e > max(env) / 10) * 5, max(env[:2])
+    for kit, setup, pad in (("808", 1, 7), ("909", 2, 7), ("EFM", 5, 7), ("a sample kit", 6, 7)):
+        s = "T 100\n" + "".join(f"B 17\nb 17\nT {200 + 60 * i}\n" for i in range(setup)) + "T 600\n"
+        for i, w in enumerate((0, 64, 127, 0)):
+            s += f"M 0xb0 1 {w}\nT {900 * i + 900}\nP {8 + pad} 110\nT {900 * i + 1490}\n"
+        _, x = run("tight", "smk", s + "T 4600\n", kits)
+        r = [length(x, 0.9 * i + 0.9) for i in range(4)]
+        ms, at = [a for a, _ in r], [b for _, b in r]
+        check(f"tighten {kit}", ms[0] > ms[1] > ms[2] and ms[2] <= 150 and abs(ms[3] - ms[0]) <= 100 and min(at) > max(at) / 2,
+              f"the crash rings {ms[0]} ms, wheel half up {ms[1]}, all up {ms[2]}, down again {ms[3]}; its attack {at}")
     # the faders' fourth bank: FILTER DRIVE REVERB DELAY; a fader takes over once it moves
     banks.unlink(missing_ok=True)
     s = start + "B 15\nb 15\nT 750\nB 15\nb 15\nT 800\nB 15\nb 15\nT 850\n"
