@@ -11,6 +11,7 @@
 #include "drums.h"
 
 #define TRACKS 8                                   /* (groove.h's) */
+void drums_tail(int t, int32_t y);                 /* (groove.h's, which has another track_t) */
 void *memset(void *d, int c, __SIZE_TYPE__ n);
 
 /* ---- what Hortator's core.h has for its models */
@@ -245,6 +246,7 @@ static struct {
     dvoice_t v;
     uint8_t model, slot;
     int32_t gain;                                  /* the track's level x the velocity, Q15 */
+    int32_t last;                                  /* its last sample out */
     int32_t fade;                                  /* a choke: falling, Q15 (0: none) */
 } hv[TRACKS][HXV];
 static uint32_t hx_age;
@@ -268,6 +270,9 @@ void hx_hit(int tr, int k, int v, int vel, int tune, int decay, int tone, int ex
     {
         track_t *t = &hv[tr][pick].t;
         dvoice_t *dv = &hv[tr][pick].v;
+        if (dv->active)                            /* struck while it rings: the old sound slides away */
+            drums_tail(tr, hv[tr][pick].last);
+        hv[tr][pick].last = 0;
         for (i = 0; i < P_EDIT; i++)
             t->p[i] = m->edit[i].def;
         t->p[0] = edit_of(&m->edit[0], m->edit[0].def + s->tune + (tune - 64) * 12 / 64);
@@ -286,6 +291,16 @@ void hx_hit(int tr, int k, int v, int vel, int tune, int decay, int tone, int ex
         hv[tr][pick].gain = vel < 0 ? 0 : vel > 127 ? 32767 : vel * 258;
         hv[tr][pick].fade = 0;
     }
+}
+
+void hx_cut(int tr)
+{
+    int i;
+    for (i = 0; tr >= 0 && tr < TRACKS && i < HXV; i++)
+        if (hv[tr][i].v.active) {
+            drums_tail(tr, hv[tr][i].last);
+            hv[tr][i].v.active = 0;
+        }
 }
 
 void hx_choke(int tr)
@@ -317,6 +332,7 @@ void hx_render(int tr, int32_t *out, uint32_t n)
                     hv[tr][i].v.active = 0;
             }
             out[j] += y;
+            hv[tr][i].last = y;
         }
     }
 }

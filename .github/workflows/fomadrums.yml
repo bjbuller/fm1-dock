@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# FOMADRUMS's module and its kit pack, built with JieLi's toolchain (zvenson/fm1-build) on a push that touches them,
-# their sizes printed (tools/hbmod.py --info) and kept as the run's "packages" artifact; then tests/fomadrums_check.py.
+# FOMADRUMS's module, built with JieLi's toolchain (zvenson/fm1-build) on a push that touches it,
+# its size printed (tools/hbmod.py --info) and kept as the run's "packages" artifact; then tests/fomadrums_check.py.
 name: fomadrums
 on:
   push:
@@ -17,7 +17,8 @@ jobs:
       sdk: false
       build: |
         python3 tools/hbmod.py modules/fomadrums
-        python3 tools/hbmod.py --pack FOMAKIT modules/fomadrums/fomakit.bin
-        for f in build/modules/fomadrums.dock build/modules/fomakit.dock; do python3 tools/hbmod.py --info "$f"; ls -l "$f"; done
+        python3 tools/hbmod.py --info build/modules/fomadrums.dock
+        ls -l build/modules/fomadrums.dock
+        base64 -w 160 build/modules/fomadrums.dock | sed 's/^/DOCK64 /'   # (the file from the job's log)
       test: python3 tests/fomadrums_check.py
       packages: build/modules/fom*.dock

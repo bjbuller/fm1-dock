@@ -7,12 +7,14 @@
  *
  *   modeled   808, 909, SDS, CR78: voices built from a few voice types (tools/drums.py, from trommelsynthesizer)
  *   EFM       the measured E-FM voices, from Hortator (voices.c): a voice each slot
- *   kits      the data pack FOMAKIT's (tools/fomakit.py): up to USER_KITS named machines made from .wav files, as
- *             FOMAJAM's store kits are. A drum kit has the 22 voices (bd.wav, sd.wav, ...: the others as the
- *             neighbours stand in for them); else one voice a key. An empty slot is skipped by the MACHINE knob.
+ *   kits      a data pack each, FOMAKIT, FOMAKIT2 .. FOMAKIT8 (fomakit.py): named machines made from .wav files, as
+ *             FOMAJAM's store kits are. The pack's name is its slot, which a saved track keeps. A drum kit has the 22 voices (bd.wav, sd.wav, ...: the others as the
+ *             neighbours stand in for them); else one voice a key (a break's slices), and a hit cuts
+ *             the one before it. An empty slot is skipped by the MACHINE knob; a track saved on one keeps it, and
+ *             plays the 909 (or, a break's, nothing) until its pack is back.
  *
- * The pack holds a bank, as FOMAJAM's helpers write its store (little-endian):
- *   "FJB1", kits (1 byte, up to USER_KITS), entries (1 byte, up to USER_KITS * USER_MAX), 0
+ * A pack holds a bank, as FOMAJAM's helpers write its store (little-endian):
+ *   "FJB1", kits (1 byte: the first one is used), entries (1 byte), 0
  *   kits x 12 bytes: name (8, A-Z 0-9, 0 after), first entry, entries (up to USER_MAX), 1 if a drum kit, 0
  *   entries x 20 bytes: name (8, A-Z 0-9, 0 after), offset u32 (from the bank's start), len u32 (samples),
  *     rate u16 (Hz), idx0 (the IMA step index it starts at), its voice in a drum kit (V_BD ..)
@@ -40,26 +42,24 @@ typedef struct {
 #define M_ROM (M_HX + HX_KITS)        /* the pack's kits from here: recordings */
 #define M_USER M_ROM
 #define IS_USER(m) ((m) >= M_USER && (m) < M_USER + USER_KITS)
-#define FOMAKIT "FOMAKIT"             /* the data pack's name */
+static const char *const PACK[USER_KITS] = {"FOMAKIT", "FOMAKIT2", "FOMAKIT3", "FOMAKIT4", "FOMAKIT5", "FOMAKIT6", "FOMAKIT7", "FOMAKIT8"};
+#define TAIL_SHIFT 7                  /* a cut sound's slide to 0: ~3 ms */
 
 static int clamp(int v, int lo, int hi) {
   return v < lo ? lo : v > hi ? hi
                               : v;
 }
 
-/* ---- the kits in the pack, checked (drums_store): USER_KITS slots, the empty ones skipped by the knob */
-#define USER_ENTRIES (USER_KITS * USER_MAX)
+/* ---- the kits in the packs, checked (drums_store): USER_KITS slots, the empty ones skipped by the knob */
 typedef struct {
   char name[9], label[4];
-  uint8_t first, count, kit; /* its entries; kit: a drum kit (map), else one a key */
-  int8_t map[V_COUNT];       /* a kit: each voice's entry (-1: none) */
+  uint8_t count, kit;        /* its samples (0: an empty slot); kit: a drum kit (map), else one a key */
+  int8_t map[V_COUNT];       /* a kit: each voice's sample (-1: none) */
+  rom_t rom[USER_MAX];
+  char rom_name[USER_MAX][7];
 } ukit_t;
-static rom_t user[USER_ENTRIES];
-static char user_name[USER_ENTRIES][7];
 static ukit_t ukit[USER_KITS];
-static volatile int ukits; /* how many are there */
-static const uint8_t *ustore; /* the bank they're in, and its size */
-static uint32_t ustore_n;
+static uint8_t keyed[USER_KITS]; /* an empty slot: a saved track had a kit of one sample a key there */
 
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
@@ -72,84 +72,95 @@ static void uname(char *o, const uint8_t *p, int max) {
   o[k] = 0;
 }
 
-/* the bank, or 0 kits if it isn't one the helpers write */
-static int store_kits(const uint8_t *b, uint32_t n) {
-  if (!b || n < 8 || b[0] != 'F' || b[1] != 'J' || b[2] != 'B' || b[3] != '1' || b[4] > USER_KITS || b[5] > USER_ENTRIES) {
+/* a pack's bank into slot u: its first kit. 0 if it isn't one fomakit.py writes */
+static int store_kit(ukit_t *u, const uint8_t *b, uint32_t n) {
+  if (!b || n < 8 || b[0] != 'F' || b[1] != 'J' || b[2] != 'B' || b[3] != '1' || !b[4]) {
     return 0;
   }
-  int kits = b[4], entries = b[5];
-  const uint8_t *e = b + 8 + 12 * kits;
-  if (n < 8u + 12u * kits + 20u * entries) {
+  uint32_t kits = b[4], entries = b[5];
+  const uint8_t *h = b + 8, *e = h + 12 * kits;
+  if (n < 8u + 12u * kits + 20u * entries || h[8] + h[9] > (int)entries || h[9] > USER_MAX || !h[9]) {
     return 0;
   }
-  for (int i = 0; i < entries; i++, e += 20) {
+  uname(u->name, h, 8);
+  uname(u->label, h, 3);
+  if (!u->name[0]) {
+    return 0;
+  }
+  u->kit = h[10] == 1;
+  for (int v = 0; v < V_COUNT; v++) {
+    u->map[v] = -1;
+  }
+  e += 20 * h[8];
+  for (int i = 0; i < h[9]; i++, e += 20) {
     uint32_t off = rd32(e + 8), len = rd32(e + 12), rate = e[16] | e[17] << 8;
-    if (off > n || len / 2 > n - off || rate < 4000 || rate > 48000 || e[18] > 88) {
+    if (off > n || len / 2 > n - off || rate < 4000 || rate > 48000 || e[18] > 88 || (u->kit && e[19] >= V_COUNT)) {
       return 0;
     }
-    user[i] = (rom_t){b + off, len, rate * 65536u / SAMPLE_RATE, e[18]};
-    uname(user_name[i], e, 6);
-  }
-  for (int k = 0; k < kits; k++) {
-    const uint8_t *h = b + 8 + 12 * k;
-    ukit_t *u = &ukit[k];
-    if (h[8] + h[9] > entries || h[9] > USER_MAX || !h[9]) {
-      return 0;
-    }
-    uname(u->name, h, 8);
-    uname(u->label, h, 3);
-    if (!u->name[0]) {
-      return 0;
-    }
-    u->first = h[8], u->count = h[9], u->kit = h[10] == 1;
-    for (int v = 0; v < V_COUNT; v++) {
-      u->map[v] = -1;
-    }
-    for (int i = 0; u->kit && i < u->count; i++) {
-      int v = b[8 + 12 * kits + 20 * (u->first + i) + 19];
-      if (v >= V_COUNT) {
-        return 0;
-      }
-      u->map[v] = (int8_t)(u->first + i);
+    u->rom[i] = (rom_t){b + off, len, rate * 65536u / SAMPLE_RATE, e[18]};
+    uname(u->rom_name[i], e, 6);
+    if (u->kit) {
+      u->map[e[19]] = (int8_t)i;
     }
   }
-  return kits;
+  u->count = h[9];
+  return 1;
 }
 
 void drums_store(void) {
-  uint32_t n;
-  ukits = 0;
-  const uint8_t *b = pack_data(FOMAKIT, &n);
-  ustore = b, ustore_n = b ? n : 0;
-  ukits = store_kits(b, n);
+  for (int k = 0; k < USER_KITS; k++) {
+    uint32_t n;
+    ukit[k].count = 0;
+    keyed[k] = 0;
+    const uint8_t *b = pack_data(PACK[k], &n);
+    store_kit(&ukit[k], b, n);
+  }
 }
 
-/* pack kit m, or 0 (not one, or its slot is empty) */
+/* the kit in slot m, or 0 (not a slot, or it is empty) */
 static const ukit_t *ukit_of(int m) {
   int k = m - M_USER;
-  return k >= 0 && k < ukits ? &ukit[k] : 0;
-}
-
-int machine_kit(int m) {
-  const ukit_t *u = ukit_of(m);
-  return m < M_USER || (u && u->kit);
+  return k >= 0 && k < USER_KITS && ukit[k].count ? &ukit[k] : 0;
 }
 
 int machine_empty(int m) { return IS_USER(m) && !ukit_of(m); }
+void machine_missing(int m, int one_a_key) {
+  if (machine_empty(m)) {
+    keyed[m - M_USER] = (uint8_t)(one_a_key != 0);
+  }
+}
 
-int machine_count(void) { return M_USER + ukits; } /* without the pack its kits aren't there at all */
+/* an empty slot whose steps are a break's slices: nothing here can play those */
+static int silent(int m) { return machine_empty(m) && keyed[m - M_USER]; }
+
+/* the machine that plays for m: a drum kit that isn't there has the 909 stand in */
+static int played(int m) { return m < 0 || m >= M_USER + USER_KITS ? 0 : machine_empty(m) && !silent(m) ? M_909 : m; }
+
+int machine_kit(int m) {
+  const ukit_t *u = ukit_of(m);
+  return u ? u->kit : !silent(m);
+}
+
+int machine_slots(void) { return M_USER + USER_KITS; }
+
+int machine_count(void) { /* up to the last kit there is: without packs the slots aren't there at all */
+  int k = USER_KITS;
+  while (k && !ukit[k - 1].count) {
+    k--;
+  }
+  return M_USER + k;
+}
 
 const char *machine_name(int m) {
   if (IS_USER(m)) {
-    static const char *const EMPTY[USER_KITS] = {"NO KIT", "NO KIT2"};
-    return ukit_of(m) ? ukit_of(m)->name : EMPTY[m - M_USER];
+    return ukit_of(m) ? ukit_of(m)->name : "NO KIT";
   }
   return m < M_HX ? MODEL_NAME[m] : hx_kit_name(m - M_HX);
 }
 
 const char *machine_label(int m) {
   if (IS_USER(m)) {
-    static const char *const EMPTY[USER_KITS] = {"K1", "K2"};
+    static const char *const EMPTY[USER_KITS] = {"K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8"};
     return ukit_of(m) ? ukit_of(m)->label : EMPTY[m - M_USER];
   }
   return m < M_HX ? MODEL_LABEL[m] : hx_kit_label(m - M_HX);
@@ -172,30 +183,25 @@ int machine_find(const char *name, int otherwise) {
 }
 
 int machine_voices(int m) {
-  if (IS_USER(m)) {
-    const ukit_t *u = ukit_of(m);
-    return !u ? 1 : u->kit ? V_COUNT
-                           : u->count;
-  }
-  return V_COUNT;
+  const ukit_t *u = ukit_of(m);
+  return silent(m) ? USER_MAX : u && !u->kit ? u->count
+                                             : V_COUNT;
 }
 
-/* a recording's voice: its ADPCM (the pack's kits) */
+/* a recording's voice: its ADPCM (the packs' kits) */
 static const rom_t *rom_of(int m, int r) {
   const ukit_t *u = ukit_of(m);
-  if (u) {
-    return &user[u->kit ? u->map[r] : u->first + r];
-  }
-  return 0;
+  return u ? &u->rom[u->kit ? u->map[r] : r] : 0;
 }
 
 static int own(int m, int v) {
-  if (v < 0 || v >= machine_voices(m)) {
+  if (v < 0 || v >= machine_voices(m) || silent(m)) {
     return 0;
   }
+  m = played(m);
   if (IS_USER(m)) {
     const ukit_t *u = ukit_of(m);
-    return u && (u->kit ? u->map[v] >= 0 : v < u->count);
+    return u->kit ? u->map[v] >= 0 : v < u->count;
   }
   return m < M_HX ? PATCH[m][v].kind != K_NONE : hx_has(m - M_HX, v);
 }
@@ -228,10 +234,13 @@ int machine_has(int m, int v) {
 const char *voice_name(int m, int v) {
   const ukit_t *u = ukit_of(m);
   if (u && !u->kit) {
-    return v >= 0 && v < u->count ? user_name[u->first + v] : "NONE";
+    return v >= 0 && v < u->count ? u->rom_name[v] : "NONE";
   }
-  if (u && v >= 0 && v < V_COUNT && u->map[v] >= 0 && user_name[u->map[v]][0]) { /* a kit's sample: its own name */
-    return user_name[u->map[v]];
+  if (silent(m)) {
+    return "NONE";
+  }
+  if (u && v >= 0 && v < V_COUNT && u->map[v] >= 0 && u->rom_name[u->map[v]][0]) { /* a kit's sample: its own name */
+    return u->rom_name[u->map[v]];
   }
   return VOICE_NAME[clamp(v, 0, V_COUNT - 1)];
 }
@@ -307,12 +316,23 @@ typedef struct {
   svf_t s1, s2;
   int32_t lp1, lp2, ca, cb, chk;
   int32_t m[6]; /* amounts, per kind */
-  int32_t gain;
+  int32_t gain, last; /* last: its last sample out */
   uint8_t kind, voice, on, choke;
 } dv_t;
 
 static dv_t dv[TRACKS][POLY];
 
+/* a sound cut while it rings (its drum struck again, a break's next slice) would jump from where it was to 0, a pop:
+ * where it was is kept, and slides to 0 under the new one */
+static int32_t tail[TRACKS]; /* Q8 */
+void drums_tail(int t, int32_t y) { tail[t] += y * 256; }
+static void voice_cut(int t, dv_t *v) {
+  if (v->on) {
+    drums_tail(t, v->last);
+  }
+  v->on = 0;
+  v->last = 0;
+}
 
 static const uint16_t METAL_HZ10[6] = {2053, 3044, 3696, 5227, 5400, 8000};
 
@@ -456,7 +476,7 @@ static void voice_start(dv_t *v, const track_t *d, int m, int voice, int semis) 
 static void drum_hit(int t, int v, int vel, int ltune, int ldecay) {
   track_t dd = song.track[t]; /* the track, with the step's locks */
   const track_t *d = &dd;
-  int m = dd.machine < machine_count() ? dd.machine : 0, semis;
+  int m = played(dd.machine), semis;
   int r = resolve(m, v, &semis);
   if (ltune != NO_LOCK) {
     dd.tune = (uint8_t)ltune;
@@ -466,6 +486,12 @@ static void drum_hit(int t, int v, int vel, int ltune, int ldecay) {
   }
   if (r < 0) {
     return;
+  }
+  if (!machine_kit(m)) { /* a break: one slice at a time, whatever rings on the track */
+    for (int i = 0; i < POLY; i++) {
+      voice_cut(t, &dv[t][i]);
+    }
+    hx_cut(t);
   }
   if (IS_HX(m)) { /* E-FM: voices.c (a closed hat closes the open one there too) */
     if (r == V_CH) {
@@ -495,6 +521,7 @@ static void drum_hit(int t, int v, int vel, int ltune, int ldecay) {
       }
     }
   }
+  voice_cut(t, pick);
   voice_start(pick, d, m, r, semis);
   int cal = m < M_HX ? GAIN[m][r] : 32767;
   pick->gain = (int32_t)(((int64_t)(d->level * vel * 2) * cal) >> 15);
@@ -653,6 +680,7 @@ static void voice_render(dv_t *v, int32_t *out, uint32_t n) {
     v->t++;
     x = (int32_t)(((int64_t)x * v->gain) >> 15);
     out[i] += x;
+    v->last = x;
     if (quiet) {
       v->on = 0;
       return;
@@ -667,6 +695,15 @@ void drums_render(int t, int32_t *out, uint32_t n) {
     }
   }
   hx_render(t, out, n);
+  if (tail[t]) {
+    for (uint32_t i = 0; i < n; i++) {
+      out[i] += tail[t] / 256;
+      tail[t] -= tail[t] / (1 << TAIL_SHIFT);
+    }
+    if (tail[t] > -256 && tail[t] < 256) {
+      tail[t] = 0;
+    }
+  }
 }
 
 void drums_hit(int t, int v, int vel, int ltune, int ldecay) { drum_hit(t, v, vel, ltune, ldecay); }
@@ -674,7 +711,7 @@ void drums_hit(int t, int v, int vel, int ltune, int ldecay) { drum_hit(t, v, ve
 /* ---- for the screen: how loud a voice is over the first second */
 void drum_envelope(int t, int v, uint8_t *h, int n) {
   const track_t *d = &song.track[t];
-  int m = d->machine < machine_count() ? d->machine : 0, semis;
+  int m = played(d->machine), semis;
   int r = resolve(m, v, &semis);
   for (int i = 0; i < n; i++) {
     h[i] = 0;

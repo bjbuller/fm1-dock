@@ -2,11 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """FOMADRUMS (modules/fomadrums) on this computer, through tests/fomadrums_host.c (a fake host): it starts, its
 presets play, its pages draw, the SMK-37's pads toggle steps on PATTERN and play tracks elsewhere (their lights
-too), and its acoustic kit (the data pack FOMAKIT, modules/fomadrums/fomakit.bin) loads and plays with velocity.
+too), its acoustic kit (the data pack FOMAKIT, modules/fomadrums/fomakit.bin) loads and plays with velocity, a break
+made here (clicks at known pitches: FOMAKIT3) plays its slices from the pads, early hits are recorded on the step they
+are nearest and struck once, and a drum struck again while it rings does not pop.
   tests/fomadrums_check.py          (needs cc; the screens it saw: build/host/fomadrums-*.ppm, the sound .wav)"""
 import struct
 import subprocess
 import sys
+import wave
+from math import pi, sin
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
@@ -32,7 +36,7 @@ def build():
 
 def run(name, board, script, kit=None, banks=None):
     env = dict(__import__("os").environ, **({"FD_BANKS": str(banks)} if banks else {}))
-    args = [str(EXE), str(OUT / f"fomadrums-{name}"), board] + ([str(kit)] if kit else [])
+    args = [str(EXE), str(OUT / f"fomadrums-{name}"), board] + ([str(k) for k in kit] if isinstance(kit, list) else [str(kit)] if kit else [])
     r = subprocess.run(args, input=script, capture_output=True, text=True, timeout=120, env=env)
     if r.returncode:
         raise SystemExit(f"{name}: exit {r.returncode}\n{r.stderr}")
@@ -49,6 +53,96 @@ def run(name, board, script, kit=None, banks=None):
 
 def peak(x, t0, t1):
     return max((abs(v) for v in x[int(t0 * 44100):int(t1 * 44100)]), default=0)
+
+
+def jump(x, t0, t1):
+    """the biggest step from one sample to the next"""
+    a = x[int(t0 * 44100):int(t1 * 44100)]
+    return max(abs(q - p) for p, q in zip(a, a[1:]))
+
+
+def pitch(x, t0, t1):
+    """Hz, by its zero crossings upwards"""
+    a = x[int(t0 * 44100):int(t1 * 44100)]
+    return sum(p < 0 <= q for p, q in zip(a, a[1:])) / (t1 - t0)
+
+
+def make_break():
+    """a "break" of 16 slices of 0.2 s, slice i a sine of 200 + 100 i Hz, through fomakit.py: FOMAKIT3's bank"""
+    w = OUT / "fomadrums-break.wav"
+    with wave.open(str(w), "wb") as f:
+        f.setparams((1, 2, 22050, 0, "NONE", ""))
+        f.writeframes(b"".join(struct.pack("<h", int(20000 * sin(2 * pi * (200 + 100 * (n // 4410)) * n / 22050)))
+                               for n in range(16 * 4410)))
+    t = OUT / "fomadrums-break.txt"
+    t.write_text(f"kit TESTBRK\nslice 16 {w.name}\n")
+    subprocess.run([sys.executable, str(SRC / "modules/fomadrums/fomakit.py"), str(t), str(OUT / "fomadrums-break.bin")],
+                   check=True, stdout=subprocess.DEVNULL)
+    return f"FOMAKIT3={OUT / 'fomadrums-break.bin'}"
+
+
+def steps_of(banks, pattern, track):
+    """a saved song's steps of a track: {step: voice} (groove.h's song_t; the song is banks 1 and 2)"""
+    d = banks.read_bytes()
+    n = struct.unpack_from("<3i", d)
+    size = (len(d) - 256 * 4) // 256
+    song = b"".join(d[256 * 4 + size * b:256 * 4 + size * b + n[b]] for b in (1, 2))
+    at = len(song) - 1 - 16 * 640 + 640 * pattern + 16 * track
+    return {s: song[at + s] for s in range(16) if song[at + 128 + s] & 1}
+
+
+def breaks():
+    kit = make_break()
+    # a new song has the break on track 8: SELECT there
+    pads, x = run("slices", "smk", "T 100\nE 0 7\nT 200\nSHOT on\nP 0 120\nT 350\nP 9 120\nT 700\nB 16\nT 710\nb 16\nT 750\n"
+                  "SHOT drums\nP 8 120\nT 1300\nB 17\nT 1310\nb 17\nT 1350\nSHOT back\n", [kit])
+    a, b, c = pitch(x, 0.22, 0.34), pitch(x, 0.37, 0.53), pitch(x, 0.80, 0.95)
+    check("pads play slices", abs(a - 200) < 15 and abs(b - 1100) < 15,
+          f"the top left pad slice 1 (200 Hz: {a:.0f}), the bottom row's second slice 10 (1100 Hz: {b:.0f})")
+    check("slices cut", jump(x, 0.345, 0.36) < 4000, f"slice 1 cut by slice 10 without a pop ({jump(x, 0.345, 0.36)})")
+    check("< >", pads["drums"][0][7] == "A" and c < 150 and pads["back"][0].count("T") == 8,
+          f"< gives the pads back to the drums (the kick: {c:.0f} Hz), > to the slices")
+    # recorded at 120 BPM (a step is 125 ms): PLAY, then hits 40 ms before and after steps of the second bar
+    banks = OUT / "fomadrums-banks2.bin"
+    for name, off in (("early", -40), ("late", 40)):
+        banks.unlink(missing_ok=True)
+        s = "T 100\nE 0 7\nT 150\nE 6 9\nT 700\nB 13\nb 13\nT 800\nB 12\nb 12\n"
+        hits = [(0, 3), (4, 5), (7, 9), (10, 12)]
+        for step, slice_ in hits:
+            s += f"T {800 + 2000 + 125 * step + off}\nP {slice_} 100\n"
+        s += "T 4600\nB 13\nb 13\nT 8700\nB 12\nb 12\nT 9000\nB 9\nb 9\nT 9800\n"
+        _, x = run(name, "smk", s, [kit], banks)
+        got = steps_of(banks, 9, 7)
+        check(f"{name} hits", got == dict(hits), f"40 ms {name}, each on the step it is nearest: {got}")
+        if name == "early":
+            # struck once: from 60 ms after the hit the same slice still rings (a second strike at the step would restart it,
+            # and it would last 40 ms longer)
+            end = 0.80 + 2 + 0.5 - 0.04 + 0.2
+            check("struck once", peak(x, end + 0.012, end + 0.035) < 1500,
+                  f"an early hit is not struck again when its step comes (peak {peak(x, end + 0.012, end + 0.035)})")
+            check("plays back", peak(x, 6.80 + 0.5, 6.80 + 0.65) > 4000, "and the next time round it plays from its step")
+    # the kit deleted, the song loaded and saved, the kit back: the track is still on it
+    acoust = [str(KIT)] if KIT.exists() else []
+    _, x = run("away", "smk", "T 300\nE 0 7\nT 400\nP 3 100\nT 700\nB 9\nb 9\nT 1500\n", acoust, banks)
+    check("break away", peak(x, 0.4, 0.7) == 0, "its pack deleted: its slices are silent, no other drum plays them")
+    _, x = run("again", "smk", "T 300\nE 0 7\nT 400\nP 3 100\nT 700\n", [*acoust, kit], banks)
+    check("break back", abs(pitch(x, 0.42, 0.55) - 500) < 15 and steps_of(banks, 9, 7) == dict(hits),
+          "saved without it and the pack added again: the track has its break and its steps")
+
+
+def pops():
+    # track 1's kick on each modelled machine, EFM and the acoustic kit, struck again while it rings
+    for m, name in enumerate(("808", "909", "SDS", "CR78", "EFM", "ACOUST")):
+        if m == 5 and not KIT.exists():
+            continue
+        s = f"T 100\nB 11\nb 11\nT 150\nE 5 -9\nT 200\nE 5 {m}\nT 250\nB 6\nb 6\nT 300\nP 8 127\n"
+        first = run(f"pop1-{name}", "smk", s + "T 800\n", KIT if KIT.exists() else None)[1]
+        worst = 0
+        for ms in (61, 75, 93):
+            x = run(f"pop2-{name}", "smk", s + f"T {300 + ms}\nP 8 127\nT 800\n", KIT if KIT.exists() else None)[1]
+            worst = max(worst, jump(x, 0.3 + ms / 1000 - 0.005, 0.8))
+        one = jump(first, 0.29, 0.8)
+        check(f"no pop, {name}", worst < one + 1200, f"the biggest jump: {one} struck once, {worst} struck again")
 
 
 def main():
@@ -91,6 +185,8 @@ def main():
         check("kit hidden", x == y, "without the pack MACHINE stops at EFM (ACOUST isn't there)")
     else:
         check("acoustic kit", False, f"{KIT} missing (modules/fomadrums/kit/fetch.sh, fomakit.py)")
+    breaks()
+    pops()
     print(f"{len(failures)} failed" if failures else "all ok")
     sys.exit(1 if failures else 0)
 

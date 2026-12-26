@@ -3,7 +3,7 @@
  * ui events, draw passes, render blocks), from a script; out come the screen at the times SHOT asks (PPM), the sound
  * (WAV) and the pad lights. tests/fomadrums_check.sh builds and runs it.
  *
- *   fomadrums_host OUT [fm1|smk] [KIT.bin] < script
+ *   fomadrums_host OUT [fm1|smk] [KIT.bin | NAME=KIT.bin ...] < script      (a pack each; no NAME: FOMAKIT)
  *
  * The script, one command a line, at a time in ms that only goes up:
  *   T ms            run until then (draw every 10 ms, render 256-frame blocks)
@@ -28,8 +28,8 @@ static uint16_t screen[240 * 240];
 static uint8_t pads[16], leds[256];
 static uint8_t bank[256][HB_BANK_MAX];
 static int bank_n[256];
-static uint8_t *pack;
-static uint32_t pack_n;
+static struct { char name[24]; uint8_t *data; uint32_t n; } pack[8];
+static int packs;
 static uint32_t midi_out_n;
 
 static uint32_t h_ms(void) { return now_ms; }
@@ -87,9 +87,12 @@ static int h_bank_save_n(uint32_t idx, const void *p, uint32_t n)
 static uint32_t h_bank_free(void) { return 9; }
 static const void *h_pack_find(const char *name, uint32_t *size)
 {
-    if (!pack || strcmp(name, "FOMAKIT")) return 0;
-    *size = pack_n;
-    return pack;
+    for (int i = 0; i < packs; i++)
+        if (!strcmp(name, pack[i].name)) {
+            *size = pack[i].n;
+            return pack[i].data;
+        }
+    return 0;
 }
 static hb_host_t H = {
     .abi = HB_ABI, .size = sizeof(hb_host_t), .ms = h_ms, .ticks = h_ticks, .log = h_log, .log_u32 = h_log_u32,
@@ -163,8 +166,10 @@ int main(int argc, char **argv)
     char line[256], p[512];
     if (argc < 2) return 2;
     if (argc > 2 && !strcmp(argv[2], "smk")) H.board = HB_BOARD_SMK37;
-    if (argc > 3) {
-        FILE *f = fopen(argv[3], "rb");
+    for (int i = 3; i < argc && packs < 8; i++) {
+        char *eq = strchr(argv[i], '=');
+        snprintf(pack[packs].name, sizeof pack[packs].name, "%.*s", eq ? (int)(eq - argv[i]) : 7, eq ? argv[i] : "FOMAKIT");
+        FILE *f = fopen(eq ? eq + 1 : argv[i], "rb");
         if (!f) return 3;
         fseek(f, 0, SEEK_END);
         long n = ftell(f);
@@ -172,8 +177,8 @@ int main(int argc, char **argv)
         uint8_t *b = malloc((size_t)n);
         if (fread(b, 1, (size_t)n, f) != (size_t)n) return 3;
         fclose(f);
-        pack = b;                                  /* the pack's data (what tools/fomakit.py writes before hbmod.py --pack) */
-        pack_n = (uint32_t)n;
+        pack[packs].data = b;                      /* the pack's data (what fomakit.py writes before hbmod.py --pack) */
+        pack[packs++].n = (uint32_t)n;
     }
     const char *banks = getenv("FD_BANKS");
     if (banks) {

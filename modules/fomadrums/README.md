@@ -14,9 +14,27 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and a small acoustic ki
   three looks (dark, amber, teal; lavender while held), so the kit is colour-coded as amber = kick and toms,
   teal = the rest, and a pad blinks dark when its track plays.
 
-The kit is the data pack FOMAKIT (`fomakit.bin`): `kit/fetch.sh` fetches its recordings and `fomakit.py kit/kit.txt
-fomakit.bin` makes it; any CC0 or own .wav files can replace them (2 kits of up to 27). Without the pack the module
-plays and ACOUST is hidden: the MACHINE knob goes from EFM back to 808, and a saved track that was on ACOUST plays the 909 instead (its steps kept). `tests/fomadrums_check.py` runs the module on a computer.
+* **Recording:** with REC on and playing, a hit goes to the step it is nearest. One a little early is the next step's,
+  which then isn't struck twice.
+
+## Kits
+
+Each sampled kit is a data pack of its own, added to the dock and deleted from it like a synth. There are eight slots,
+which are the packs' names: `FOMAKIT` (ACOUST, the kit here), `FOMAKIT2` .. `FOMAKIT8`. The MACHINE knob shows the kits
+that are there. A saved track keeps its slot, so adding or deleting one kit never moves another's. While its pack is
+away, a track on a drum kit plays the 909 and a track on a break is silent; both are back when the pack is.
+
+    fomakit.py KIT.txt kit.bin                          # one kit, from .wav files (its own help says how)
+    tools/hbmod.py --pack FOMAKIT3 kit.bin              # build/modules/fomakit3.dock
+
+A kit is either a **drum kit** (each sample on a voice, so a track keeps its steps from an 808 to it), or **one sample
+a key**, up to 27: `slice 16 break.wav` cuts a break that way. A break's slices cut each other. On an SMK-37, with a
+break on the selected track, all 16 pads play its slices, 1-8 on the top row and 9-16 on the bottom one. **<** gives the
+pads back to the eight drums while the keys still play the slices, so both are at hand; **>** goes back to the slices.
+A new song starts with the first break it finds on track 8.
+
+`kit/fetch.sh` fetches ACOUST's recordings and `fomakit.py kit/kit.txt fomakit.bin` makes it. No recording of a famous
+break is here: they aren't free to pass on. `tests/fomadrums_check.py` runs the module on a computer.
 
 ## Credits
 

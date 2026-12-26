@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Make FOMADRUMS's sample kit: .wav files -> the bank its data pack FOMAKIT holds (drums.c, "the pack holds a bank").
+"""Make a FOMADRUMS sample kit: .wav files -> the bank a data pack holds (drums.c, "A pack holds a bank").
 
   fomakit.py KIT.txt OUT.bin                 the bank
-  tools/hbmod.py --pack FOMAKIT OUT.bin      -> build/modules/fomakit.dock, the data pack the module finds by name
+  tools/hbmod.py --pack FOMAKIT2 OUT.bin     -> build/modules/fomakit2.dock, a data pack the module finds by name
 
-KIT.txt, a kit a block: `kit NAME` (up to 8 of A-Z 0-9; the MACHINE knob shows it), then one sample a line, in the
-order the VOICE knob steps through them (up to 27 a kit, 2 kits):
+A kit is a pack of its own, added to the dock and deleted from it like a synth. There are eight slots, the packs' names:
+FOMAKIT (the acoustic kit), FOMAKIT2 .. FOMAKIT8. Two kits need two names; a saved song remembers the slot.
+
+KIT.txt: `kit NAME` (up to 8 of A-Z 0-9; the MACHINE knob shows it), then one sample a line, in the order the VOICE
+knob steps through them (up to 27):
 
   NAME[@VOICE]  SECONDS  FILE[+FILE...]  [RATE]  [GAIN dB]
 
@@ -20,6 +23,12 @@ order the VOICE knob steps through them (up to 27 a kit, 2 kits):
   RATE     the rate it is kept at, Hz (default 22050): 16000 for kicks and toms keeps flash, 32000 keeps a cymbal's air
   GAIN     after every sample is brought to the same peak (-3 dB), this much more or less: a soft hit stays soft
 
+or, for a break, one line that cuts it into equal slices, one a key and a pad (each cuts the one before it):
+
+  slice COUNT FILE [RATE] [GAIN dB]          2 bars in 16: a slice an eighth note. The file must start on the beat and
+                                             end where it loops. The slices keep their levels to each other, and
+                                             aren't faded but for a moment at their ends
+
 Each becomes IMA ADPCM, 4 bits a sample (rate / 2 bytes a second), as FOMAJAM's helpers (web/fm1bank.js) make them.
 Needs numpy. A line's `#` and what follows it is a comment.
 """
@@ -30,7 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
-MAX_KITS, MAX_SAMPLES = 2, 27
+MAX_SAMPLES = 27
 VOICES = ["BD", "BD2", "SD", "SD2", "RS", "CP", "LT", "MT", "HT", "CH", "OH", "CY", "RD", "CB", "CB2", "TB", "LC", "MC",
           "HC", "TI", "MA", "CL"]                  # drums.h's V_BD ..
 PEAK = 0.7 * 32767
@@ -115,6 +124,19 @@ def finish(x, rate, seconds, gain_db):
     return np.clip(y, -32767, 32767)
 
 
+def cut(x, rate, count, gain_db):
+    """a break in count equal slices, brought to PEAK + gain together; 0.4 ms in and 3 ms out against clicks"""
+    y = x / (np.max(np.abs(x)) or 1.0) * PEAK * 10 ** (gain_db / 20)
+    edges = np.round(np.linspace(0, len(y), count + 1)).astype(int)
+    out = []
+    for a, b in zip(edges, edges[1:]):
+        s, up, down = y[a:b].copy(), int(rate * 0.0004), int(rate * 0.003)
+        s[:up] *= np.linspace(0, 1, up, endpoint=False)
+        s[-down:] *= np.linspace(1, 0, down)
+        out.append(np.clip(np.round(s), -32767, 32767).astype(np.int64))
+    return out
+
+
 def adpcm(x, idx):
     pred, err, codes = 0, 0, []
     for v in x:
@@ -161,18 +183,26 @@ def parse(path):
             continue
         if not kits or len(w) < 3:
             raise SystemExit(f"fomakit: {path}:{ln}: `kit NAME` first, then NAME SECONDS FILE [RATE] [GAIN]")
+        if w[0].lower() == "slice":
+            count = int(w[1])
+            if not 1 <= count <= MAX_SAMPLES:
+                raise SystemExit(f"fomakit: {path}:{ln}: 1..{MAX_SAMPLES} slices")
         rate = int(w[3]) if len(w) > 3 else 22050
         gain = float(w[4]) if len(w) > 4 else 0.0
         if not 4000 <= rate <= 48000:
             raise SystemExit(f"fomakit: {path}:{ln}: rate {rate}? 4000..48000")
+        if w[0].lower() == "slice":
+            kits[-1]["samples"] += [{"name": f"S{i + 1}", "voice": None, "slice": (i, count), "files": [here / w[2]],
+                                     "rate": rate, "gain": gain} for i in range(count)]
+            continue
         name, _, voice = w[0].partition("@")
         if voice and voice.upper() not in VOICES:
             raise SystemExit(f"fomakit: {path}:{ln}: voice {voice}? {' '.join(VOICES)}")
         kits[-1]["samples"].append({"name": clean(name, 6), "voice": VOICES.index(voice.upper()) if voice else None,
                                     "seconds": float(w[1]),
                                     "files": [here / f for f in w[2].split("+")], "rate": rate, "gain": gain})
-    if not 1 <= len(kits) <= MAX_KITS or any(not 1 <= len(k["samples"]) <= MAX_SAMPLES for k in kits):
-        raise SystemExit(f"fomakit: 1..{MAX_KITS} kits of 1..{MAX_SAMPLES} samples")
+    if len(kits) != 1 or not 1 <= len(kits[0]["samples"]) <= MAX_SAMPLES:
+        raise SystemExit(f"fomakit: one kit a file (each is its own pack), of 1..{MAX_SAMPLES} samples")
     for k in kits:
         v = [s["voice"] for s in k["samples"]]
         k["drum"] = None not in v
@@ -186,12 +216,20 @@ def build(kits):
     for k in kits:
         for s in k["samples"]:
             mix = None
-            for f in s["files"]:
+            if "slice" in s:
+                i, count = s["slice"]
+                if not i:
+                    x, r = read_wav(s["files"][0])
+                    slices = cut(resample(x, r, s["rate"]), s["rate"], count, s["gain"])
+                pcm = slices[i]
+            for f in s["files"] if "slice" not in s else []:
                 x, r = read_wav(f)
                 x = resample(x, r, s["rate"])
                 mix = x if mix is None else mix[:len(x)] + x[:len(mix)]
-            x, sec, g = prepare(mix, s["seconds"], s["gain"])
-            data, idx0, n = encode(finish(x, s["rate"], sec, g))
+            if "slice" not in s:
+                x, sec, g = prepare(mix, s["seconds"], s["gain"])
+                pcm = finish(x, s["rate"], sec, g)
+            data, idx0, n = encode(pcm)
             entries.append({"name": s["name"], "rate": s["rate"], "data": data, "idx0": idx0, "len": n,
                             "voice": s["voice"] if k["drum"] else 0})
             print(f"  {k['name']:8} {s['name']:6} {n / s['rate']:5.2f} s at {s['rate']} Hz: {len(data):6} bytes")

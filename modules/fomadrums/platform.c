@@ -10,7 +10,7 @@
  *   MIDI          in: a queue for loop(); clock and transport to clock.inc, in the audio interrupt (HB_F_MIDI_RT).
  *                 Out: a queue too, sent from the main loop (audio() queues what it sends)
  *   the song      the module's flash banks 1 and 2 (song_t is ~10 KiB); SAVE only when stopped
- *   the kits      the data pack FOMAKIT (tools/fomakit.py), found by name
+ *   the kits      the data packs FOMAKIT, FOMAKIT2 .. FOMAKIT8 (fomakit.py), found by name
  *
  * The app (main.c) runs from draw(): setup() once in init(), then loop() every time the host draws. */
 #include "groove.h"

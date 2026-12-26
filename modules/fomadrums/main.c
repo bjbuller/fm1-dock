@@ -346,6 +346,11 @@ static void pset(int id, int v) {
   if (b) {
     *b = (uint8_t)v;
     if (id == P_MACHINE) { /* a kit: a voice it has (not one it lacks) */
+      while (v && machine_empty(v)) { /* (a fader or a CC on an empty slot: the machine before) */
+        v--;
+      }
+      *b = (uint8_t)v;
+      song.track[track].keyed = (uint8_t)!machine_kit(v);
       song.track[track].voice = (uint8_t)nearest_voice(v, song.track[track].voice);
     }
   } else if (id == P_STEP) {
@@ -1190,17 +1195,26 @@ static void turn(int id, int e) {
 /* ---- the keys: on PATTERN and MIX, white keys are steps / mutes and black keys tracks; else they play */
 static int8_t white_of[KEY_COUNT], black_of[KEY_COUNT];
 
-/* with REC: into the step playing, or (stopped) into the cursor's, which then moves on */
+/* with REC: into the step nearest (a little early is the next one's, which then isn't struck twice), or (stopped) into
+ * the cursor's, which then moves on */
 static void record(int t, int v, int vel) {
-  int s = playing ? play_step : cursor;
-  if (!rec || s < 0) {
+  int s = cursor, early = 0;
+  pattern_t *p = pat();
+  if (!rec) {
     return;
   }
-  if (!(pat()->flag[t][s] & STEP_ON)) {
-    step_clear(pat(), t, s);
+  if (playing) {
+    s = step_nearest(&early);
+    if (early) {
+      step_played(t, s); /* (first: the step may come any moment) */
+      p = s ? p : &song.pat[song.pattern];
+    }
   }
-  pat()->val[t][s] = (uint8_t)v;
-  pat()->flag[t][s] = (uint8_t)(STEP_ON | (vel > 110 ? STEP_ACC : 0) | (pat()->flag[t][s] & STEP_RAT));
+  if (!(p->flag[t][s] & STEP_ON)) {
+    step_clear(p, t, s);
+  }
+  p->val[t][s] = (uint8_t)v;
+  p->flag[t][s] = (uint8_t)(STEP_ON | (vel > 110 ? STEP_ACC : 0) | (p->flag[t][s] & STEP_RAT));
   if (!playing) {
     cursor = (cursor + 1) % song.length;
     draw_knobs();
@@ -1301,7 +1315,26 @@ static void keys_play(void) {
 
 /* ---- the SMK-37's pads (16: 0..7 the top row, 8..15 the bottom one). On PATTERN (not recording) they are the 16
  * steps of the track chosen, as the white keys are; elsewhere (and recording) the bottom row plays tracks 1..8 with
- * the pad's velocity, and the top row picks the track */
+ * the pad's velocity, and the top row picks the track. With a kit of one sample a key (a break's slices) on the track
+ * chosen all 16 play it, 1..8 the top row, 9..16 the bottom one: < gives the drums back (the keys still play the
+ * slices), > the slices again, going to the track that has them */
+static uint8_t pads_drums; /* <: the pads stay on the drums */
+static int pads_slices(void) { return !pads_drums && !machine_kit(machine_of(track)); }
+
+static void pads_mode(int drums) {
+  pads_drums = (uint8_t)drums;
+  if (drums) {
+    toast("PADS DRUMS");
+    return;
+  }
+  for (int i = 0; i < TRACKS && machine_kit(machine_of(track)); i++) {
+    if (!machine_kit(machine_of(i))) {
+      set_track(i);
+    }
+  }
+  toast(pads_slices() ? "PADS SLICES" : "NO BREAK TRACK");
+}
+
 static void pads(void) {
   for (int p = 0; p < PAD_COUNT; p++) {
     if (!pad_pressed(p)) {
@@ -1310,6 +1343,10 @@ static void pads(void) {
     if (page == PG_PATTERN && !rec) {
       if (p < song.length) {
         step_toggle(p);
+      }
+    } else if (pads_slices()) {
+      if (machine_has(machine_of(track), p)) {
+        play(track, p, pad_velocity(p));
       }
     } else if (p >= 8) {
       play(p - 8, song.track[p - 8].voice, pad_velocity(p));
@@ -1612,8 +1649,17 @@ static void default_song(void) {
   }
   song.track[6].rsend = 30; /* (the rim and the cymbal a little reverb) */
   song.track[7].rsend = 40;
+  int breaks = -1; /* a break among the kits: the last track is its, with no steps yet */
+  for (int m = 0; m < machine_count() && breaks < 0; m++) {
+    breaks = machine_kit(m) || machine_empty(m) ? -1 : m;
+  }
+  if (breaks >= 0) {
+    song.track[TRACKS - 1].machine = (uint8_t)breaks;
+    song.track[TRACKS - 1].voice = 0;
+    song.track[TRACKS - 1].rsend = 0;
+  }
   for (int k = 0; k < 6; k++) {
-    for (int t = 0; t < TRACKS; t++) {
+    for (int t = 0; t < TRACKS - (breaks >= 0); t++) {
       steps(&song.pat[k], t, song.track[t].voice, PRESET[k][t]);
     }
   }
@@ -1621,9 +1667,15 @@ static void default_song(void) {
 }
 
 static void sanitize(void) {
-  for (int t = 0; t < TRACKS; t++) { /* a track on a pack's kit that isn't installed: the 909, which it stood in for */
-    if (song.track[t].machine >= machine_count()) {
-      song.track[t].machine = (uint8_t)machine_find("909", 0);
+  for (int t = 0; t < TRACKS; t++) { /* a track on a kit that isn't there now keeps its slot, for when it is again */
+    track_t *d = &song.track[t];
+    if (d->machine >= machine_slots()) {
+      d->machine = (uint8_t)machine_find("909", 0);
+    }
+    if (machine_empty(d->machine)) {
+      machine_missing(d->machine, d->keyed);
+    } else {
+      d->keyed = (uint8_t)!machine_kit(d->machine);
     }
   }
   for (int id = 0; id < PARAMS; id++) { /* each saved value back into its range */
@@ -1631,7 +1683,7 @@ static void sanitize(void) {
       int was = track;
       track = t;
       uint8_t *b = pbyte(id);
-      if (b) {
+      if (b && id != P_MACHINE) {
         *b = (uint8_t)(*b < PARAM[id].lo ? PARAM[id].lo : *b > phi(id) ? phi(id)
                                                                        : *b);
       }
@@ -1640,9 +1692,6 @@ static void sanitize(void) {
   }
   song.pattern = song.pattern < PATTERNS ? song.pattern : 0;
   for (int t = 0; t < TRACKS; t++) {
-    if (machine_empty(song.track[t].machine)) { /* a pack's kit that isn't there now: the modeled one instead */
-      song.track[t].machine = (uint8_t)machine_find(KIT_MACHINE[t][1], 0);
-    }
     song.track[t].voice = (uint8_t)nearest_voice(machine_of(t), song.track[t].voice);
   }
   for (int p = 0; p < PATTERNS; p++) {
@@ -1727,7 +1776,8 @@ static void faders(void) {
 /* ---- the LEDs: the FM-1's keys (on PATTERN its steps, on MIX its mutes) and buttons; the SMK-37's pads. A pad has
  * three looks only (fm1-dock's: dark, amber, teal), so on PATTERN a step is teal and the playhead amber; elsewhere
  * the bottom row is the kit, amber the low drums (kicks, toms, congas) and teal the rest, each going dark for a
- * moment when its track plays, and the top row shows the track chosen in amber */
+ * moment when its track plays, and the top row shows the track chosen in amber. A break's slices are
+ * teal, the last one played amber */
 static uint32_t pad_flash[TRACKS];
 static int low_drum(int v) { return v == V_BD || v == V_BD2 || v == V_LT || v == V_MT || v == V_HT || v == V_LC || v == V_MC || v == V_HC; }
 static void leds(void) {
@@ -1753,6 +1803,10 @@ static void leds(void) {
     int lvl;
     if (page == PG_PATTERN && !rec) {
       lvl = i >= song.length ? 0 : i == play_step ? 1 : (steps >> i & 1) ? 2 : 0;
+    } else if (pads_slices()) {
+      lvl = !machine_has(machine_of(track), i) || (i == song.track[track].voice && now - pad_flash[track] < 70) ? 0
+            : i == song.track[track].voice                                                                      ? 1
+                                                                                                                : 2;
     } else if (i < 8) {
       lvl = i == track ? 1 : 0;
     } else {
@@ -1775,6 +1829,8 @@ static void leds(void) {
   led_button(BTN_OCT_UP, ask_until ? 1 : song.pattern < PATTERNS - 1);
   led_button(BTN_KNOB_BANK, subpages() > 1);
   led_button(BTN_FADER_BANK, fbank != 0);
+  led_button(BTN_LEFT, !pads_slices());
+  led_button(BTN_RIGHT, pads_slices());
 }
 
 void loop(void) {
@@ -1861,7 +1917,9 @@ void loop(void) {
     fbank = (fbank + 1) % FBANKS;
     toast(BANK[fbank]);
   }
-  pick_pattern(button_pressed(BTN_RIGHT) - button_pressed(BTN_LEFT)); /* < >: the pattern before, after */
+  if (button_pressed(BTN_LEFT) || button_pressed(BTN_RIGHT)) { /* < >: the pads on the drums, on a break's slices */
+    pads_mode(button_pressed(BTN_LEFT));
+  }
   if (button_pressed(BTN_REC)) {
     rec = !rec;
     toast(rec ? "REC ON" : "REC OFF");

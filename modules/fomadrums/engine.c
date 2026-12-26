@@ -92,6 +92,24 @@ static void rat_tick(uint32_t n) {
   }
 }
 
+static volatile uint32_t step_at, step_len; /* the step playing: how far in it is, and how long it is, in frames */
+static volatile uint8_t skip[TRACKS];       /* 1 + the step a track doesn't strike: played by hand just before it */
+
+int step_nearest(int *early) {
+  int s, len = song.length < 1 ? 1 : song.length > STEPS ? STEPS
+                                                          : song.length;
+  uint32_t at, n;
+  do { /* (audio() may start a step meanwhile) */
+    s = play_step;
+    at = step_at;
+    n = step_len;
+  } while (s != play_step);
+  *early = s < 0 || 2 * at >= n;
+  return !*early ? s : s + 1 >= len ? 0 : s + 1;
+}
+
+void step_played(int t, int s) { skip[t] = (uint8_t)(s + 1); }
+
 static uint8_t tick6;    /* the clock's tick in the step: a step on every 6th */
 static int32_t swing_in; /* a swung step waiting: the frames until it plays (-1: none) */
 
@@ -105,9 +123,12 @@ static void next_step(void) {
   play_step = (int8_t)s;
   const pattern_t *p = &song.pat[cur_pattern];
   uint32_t base = step_base(), even = 2 * base * (200 + song.swing) / 400; /* swing 0..100: 50% .. 75% of the pair */
-  uint32_t step_len = (s & 1) ? 2 * base - even : even;
+  step_len = (s & 1) ? 2 * base - even : even;
+  step_at = 0;
   for (int t = 0; t < TRACKS; t++) {
     uint8_t f = p->flag[t][s];
+    int by_hand = skip[t] == s + 1;
+    skip[t] = 0;
     rat[t].left = 0;
     if (!(f & STEP_ON) || (song.mute >> t & 1)) {
       continue;
@@ -127,7 +148,9 @@ static void next_step(void) {
       rat[t].ldecay = (uint8_t)ld;
       rat[t].every = rat[t].next = every;
     }
-    drums_hit(t, p->val[t][s], vel, lt, ld);
+    if (!by_hand) {
+      drums_hit(t, p->val[t][s], vel, lt, ld);
+    }
   }
 }
 
@@ -152,6 +175,7 @@ static void transport(int on, int resume) {
     swing_in = -1;
     for (int t = 0; t < TRACKS; t++) {
       rat[t].left = 0;
+      skip[t] = 0;
     }
     return;
   }
@@ -255,6 +279,7 @@ void audio(int32_t *out, uint32_t frames) {
       }
     }
     if (playing) {
+      step_at += n;
       if (swing_in >= 0 && swing_in < (int32_t)n) {
         swing_in = -1;
         next_step();

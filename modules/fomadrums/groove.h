@@ -31,7 +31,8 @@ typedef struct {
   uint8_t level, send;              /* send: to the delay */
   uint8_t tune, decay, tone, extra; /* the voice's */
   uint8_t rsend, csend, duck;       /* sends to the reverb and the chorus; how much track 1 ducks it */
-  uint8_t spare[5];
+  uint8_t keyed;                    /* the machine is a kit of one sample a key (known while its pack is away) */
+  uint8_t spare[4];
 } track_t;
 
 typedef struct {
@@ -77,14 +78,19 @@ extern volatile uint32_t scope_at; /* where the next frame goes (it only counts 
 
 void engine_tempo(void);             /* after the tempo or the delay time change */
 void live_on(int t, int v, int vel); /* play track t now: a drum voice */
+int step_nearest(int *early);        /* the step nearest to now; early: it is the next one, which has yet to play */
+void step_played(int t, int s);      /* t's step s was just played by hand, early: when it comes it isn't struck again */
 void midi_out(int status, int d1, int d2); /* a message out over MIDI, sent in order with the notes */
 
 /* ---- the machines: the modeled drums, the Plaits and E-FM kits (voices.c), the sample kit (the data pack) */
-#define USER_KITS 2 /* the pack's kits: ACOUSTIC and one more, machines after the others, named as they're made */
+#define USER_KITS 8 /* the kits' slots, a data pack each (FOMAKIT, FOMAKIT2 .. FOMAKIT8): machines after the others. A
+                     * saved track keeps its slot, so adding or deleting a kit never moves another's */
 #define USER_MAX 27 /* samples in one, at most: one a key */
 int machine_count(void);
 int machine_kit(int m);   /* 1: a drum kit (the 22 voices, BD SD ...); else one voice a key */
-int machine_empty(int m); /* 1: a pack kit's slot with nothing in it (the knob passes it by) */
+int machine_empty(int m); /* 1: a kit's slot with no pack in it (the knob passes it by) */
+int machine_slots(void);  /* past the last slot, empty or not */
+void machine_missing(int m, int keyed); /* a saved track is on empty slot m: a kit of one sample a key, or a drum kit */
 const char *machine_name(int m);
 int machine_find(const char *name, int otherwise);
 const char *machine_label(int m); /* 3 characters, for the grid */
@@ -93,7 +99,7 @@ int machine_has(int m, int v); /* 1: its own voice; 2: played by a neighbor; 0: 
 const char *voice_name(int m, int v);
 void drum_envelope(int t, int v, uint8_t *h, int n); /* the loudness over 1 s in n columns, 0..255 */
 
-void drums_store(void);   /* the pack's kits: at the start (the pack is the dock's, it stays while the module runs) */
+void drums_store(void);   /* the packs' kits: at the start (the pack is the dock's, it stays while the module runs) */
 /* a hit: the step's locks (NO_LOCK: the track's TUNE, DECAY) */
 void drums_hit(int t, int v, int vel, int ltune, int ldecay);
 void drums_render(int t, int32_t *out, uint32_t n); /* track t's drums, at its level */
@@ -105,6 +111,8 @@ const char *hx_kit_label(int k);
 int hx_has(int k, int v);          /* 1: kit k plays voice v (V_BD ..) */
 void hx_hit(int t, int k, int v, int vel, int tune, int decay, int tone, int extra);
 void hx_render(int t, int32_t *out, uint32_t n);
+void hx_cut(int t);                /* the track's voices off now (their last sample to drums_tail) */
+void drums_tail(int t, int32_t y); /* a sound was cut at y: it slides to 0 instead of jumping there */
 void hx_choke(int t);              /* a closed hat closes the open one */
 
 /* ---- the effects (fx.c), run by audio() */
