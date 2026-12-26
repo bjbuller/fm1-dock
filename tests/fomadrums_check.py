@@ -231,8 +231,8 @@ def colors():
           f"the bottom row the tracks' colors, the track chosen bright on top ({' '.join(map(hue, d[8:]))})")
     check("hit flashes", max(h[9]) == 255 and max(d[9]) < 60, "a drum's pad is bright as it sounds")
     on = [i for i in range(16) if max(st[i]) > 50]
-    check("step colors", on == [2, 6, 10, 14] and hue(st[2]) == "G" and max(st[0]) == 10 and max(st[1]) == 0,
-          f"track 3's steps lit in the hi-hat's green {on}, the beats faint")
+    check("step colors", on == [2, 6, 10, 14] and hue(st[2]) == "RG" and max(st[0]) == 10 and max(st[1]) == 0,
+          f"track 3's steps lit in its yellow {on}, the beats faint")
     check("slice colors", max(sl[2]) == 130 and len({hue(c) for c in sl}) > 3 and all(max(c) >= 44 for c in sl),
           f"16 slices in the grid's colors, the last played brighter ({' '.join(map(hue, sl))})")
 

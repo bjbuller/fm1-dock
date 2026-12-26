@@ -707,12 +707,15 @@ static void draw_label(int t) {
   text_center(x, w, y, track_short(t), lit ? th->bg : tcolor(t), FONT_SMALL);
 }
 
-/* a drum step is colored by its voice (kicks like the first track's color, snares the second's ...);
+/* a drum step has its track's color, or on another sound than the track's its voice's (kicks like the first track's color, snares the second's ...);
  * a synth's by its track */
 static uint16_t voice_color(int t, int v) {
   static const uint8_t FAMILY[22] = {0, 0, 1, 1, 2, 2, 5, 5, 6, 3, 4, 4, 4, 7, 7, 3, 5, 5, 6, 6, 3, 2};
   if (song.mute >> t & 1) {
     return th->dim;
+  }
+  if (machine_kit(machine_of(t)) && v == song.track[t].voice) { /* the track's own sound: its lane's color */
+    return th->track[t];
   }
   return machine_kit(machine_of(t)) ? th->track[FAMILY[v % 22]] : th->track[v % 8];
 }
