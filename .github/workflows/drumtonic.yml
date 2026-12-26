@@ -14,5 +14,6 @@ jobs:
         python3 tools/hbmod.py modules/drumtonic
         python3 tools/hbmod.py --info build/modules/drumtonic.dock
         ls -l build/modules/drumtonic.dock
+        base64 -w 160 build/modules/drumtonic.dock | sed 's/^/DOCK64 /'   # (the test file from the job's log)
       test: python3 tests/drumtonic_check.py
       packages: build/modules/drum*.dock
