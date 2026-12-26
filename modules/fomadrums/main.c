@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* FOMADRUMS: a drum machine (FOMAJAM's groovebox, konsumer/fomajam, cut to its drums for fm1-dock). It has 8 tracks;
  * each plays its own drum machine (808, 909, SDS, CR78, EFM, the pack's kits) with a voice per step. There are
- * 16 patterns of 16 steps; a step has an accent, a ratchet, a chance (PROB) and its own TUNE and DECAY (locks).
+ * 16 patterns of 16 steps; a step has a velocity, a second sound, a ratchet, a chance (PROB) and its own TUNE and DECAY
+ * (locks).
  *
  * This file is the user interface. Every page has the same three parts: a header (page, track, pattern,
  * tempo), the body, and a knob bar that shows what KNOB1-4 do on that page, always in the same four colors.
@@ -77,8 +78,10 @@ enum { P_TUNE,
        P_EXTRA,
        P_SEND,
        P_STEP,
-       P_STACC,
+       P_STVEL,
        P_STVOICE,
+       P_STVOICE2, /* its second sound */
+       P_STVEL2,
        P_STPROB, /* the cursor's step: its chance, its locks */
        P_LTUNE,
        P_LDECAY,
@@ -121,8 +124,10 @@ static const struct {
     [P_EXTRA] = {"EXTRA", 0, 127, F_NUM},
     [P_SEND] = {"DELAY", 0, 127, F_NUM},
     [P_STEP] = {"STEP", 0, STEPS - 1, F_STEP},
-    [P_STACC] = {"ACCENT", 0, 1, F_ONOFF},
+    [P_STVEL] = {"VEL", 1, 127, F_NUM},
     [P_STVOICE] = {"VOICE", 0, 0, F_VOICE},
+    [P_STVOICE2] = {"VOICE 2", 0, 0, F_VOICE},
+    [P_STVEL2] = {"VEL 2", 1, 127, F_NUM},
     [P_STPROB] = {"PROB", 0, PROBS - 1, F_PROB},
     [P_LTUNE] = {"TUNE", 0, 127, F_LOCKSEMI}, /* 0: no lock (the track's) */
     [P_LDECAY] = {"DECAY", 0, 127, F_LOCK},
@@ -155,11 +160,13 @@ static const struct {
 
 static int knobs[4];
 
+/* a voice of the cursor's step, or none (-1) */
+static int is_step_voice(int id) { return id == P_STVOICE || id == P_STVOICE2; }
 static int machine_of(int t) { return song.track[t].machine; }
 
 static int phi(int id) { /* a parameter's highest value */
   return id == P_MACHINE                    ? machine_count() - 1
-         : id == P_VOICE || id == P_STVOICE ? machine_voices(machine_of(track)) - 1
+         : id == P_VOICE || is_step_voice(id) ? machine_voices(machine_of(track)) - 1
                                             : PARAM[id].hi;
 }
 
@@ -193,9 +200,10 @@ static int nearest_voice(int m, int v) { /* the voice of machine m nearest v tha
 }
 
 static int subpages(void) {
-  return page == PG_GLOBAL ? 4 : page == PG_FX ? 4
-                             : page == PG_SOUND || page == PG_PATTERN ? 2
-                                                                      : 1;
+  return page == PG_GLOBAL || page == PG_FX ? 4
+         : page == PG_PATTERN               ? 3
+         : page == PG_SOUND                 ? 2
+                                            : 1;
 }
 
 static const char *subpage_name(int i) { /* the tabs on the SOUND, FX and GLOBAL pages */
@@ -206,7 +214,8 @@ static const char *subpage_name(int i) { /* the tabs on the SOUND, FX and GLOBAL
 }
 
 static void pick_knobs(int *k) {
-  static const uint8_t DRUM_STEP[4] = {P_STEP, P_STVOICE, P_STACC, P_MACHINE};
+  static const uint8_t DRUM_STEP[4] = {P_STEP, P_STVOICE, P_STVEL, P_MACHINE};
+  static const uint8_t DRUM_LAYER[4] = {P_STEP, P_STVOICE2, P_STVEL2, P_NONE};
   static const uint8_t DRUM_LOCK[4] = {P_STEP, P_STPROB, P_LTUNE, P_LDECAY};
   static const uint8_t DRUM_PLAY[4] = {P_TUNE, P_DECAY, P_TONE, P_LEVEL};
   static const uint8_t DRUM_MORE[4] = {P_MACHINE, P_VOICE, P_EXTRA, P_SEND};
@@ -216,7 +225,7 @@ static void pick_knobs(int *k) {
   const uint8_t *src = page == PG_MIX || page >= PG_SCOPE ? MIX
                        : page == PG_FX                    ? FX[sub & 3]
                        : page == PG_GLOBAL                ? GLOBAL[sub & 3]
-                       : page == PG_PATTERN               ? (sub ? DRUM_LOCK : DRUM_STEP)
+                       : page == PG_PATTERN               ? (sub == 2 ? DRUM_LAYER : sub ? DRUM_LOCK : DRUM_STEP)
                                                           : (sub ? DRUM_MORE : DRUM_PLAY);
   for (int i = 0; i < 4; i++) {
     k[i] = src[i];
@@ -304,8 +313,12 @@ static int pget(int id) {
   switch (id) {
     case P_STEP:
       return cursor;
-    case P_STACC:
-      return !!(pat()->flag[track][cursor] & STEP_ACC);
+    case P_STVEL:
+      return step_vel(shown(), track, cursor);
+    case P_STVOICE2:
+      return pat()->flag[track][cursor] & STEP_ON ? step_two(shown(), track, cursor) : -1;
+    case P_STVEL2:
+      return step_vel2(shown(), track, cursor);
     case P_STVOICE: /* -1: a rest */
       return pat()->flag[track][cursor] & STEP_ON ? pat()->val[track][cursor] : -1;
     case P_STPROB:
@@ -320,10 +333,6 @@ static int pget(int id) {
   return 0;
 }
 
-static void flip(uint8_t *f, int bit, int on) {
-  *f = (uint8_t)(on ? *f | bit : *f & ~bit);
-}
-
 static void flip16(uint16_t *bits, int b, int on) {
   *bits = (uint16_t)(on ? *bits | 1u << b : *bits & ~(1u << b));
 }
@@ -335,7 +344,23 @@ static void step_on(pattern_t *p, int t, int s) { /* a rest becomes a step with 
   }
 }
 
+static more_t *more(pattern_t *p) { return &song.more[p - song.pat]; }
+
+static void step_set_vel(pattern_t *p, int t, int s, int vel) {
+  uint8_t *b = &more(p)->vel[t][s];
+  *b = (uint8_t)((*b & 128) | (vel < 1 ? 1 : vel > 127 ? 127 : vel));
+  p->flag[t][s] &= (uint8_t)~STEP_ACC;
+}
+
+static void step_set_two(pattern_t *p, int t, int s, int v, int vel) { /* v -1: no second sound */
+  more_t *m = more(p);
+  int q = vel >> 3;
+  m->vel[t][s] = (uint8_t)((m->vel[t][s] & 127) | (v < 0 ? 0 : (q >> 3) << 7));
+  m->two[t][s] = (uint8_t)(v < 0 ? 0 : (v + 1) | (q & 7) << 5);
+}
+
 static void step_clear(pattern_t *p, int t, int s) { /* a rest: none of what the step had */
+  more(p)->vel[t][s] = more(p)->two[t][s] = 0;
   p->flag[t][s] = 0;
   p->prob[t][s] = 0;
   p->ltune[t][s] = p->ldecay[t][s] = NO_LOCK;
@@ -355,12 +380,19 @@ static void pset(int id, int v) {
     }
   } else if (id == P_STEP) {
     cursor = v;
-  } else if (id == P_STACC) { /* on a rest: the step comes on too */
-    uint8_t *f = &pat()->flag[track][cursor];
-    if (v) {
+  } else if (id == P_STVEL) { /* on a rest: the step comes on too */
+    step_on(pat(), track, cursor);
+    step_set_vel(pat(), track, cursor, v);
+  } else if (id == P_STVOICE2) {
+    int had = pget(P_STVOICE2) >= 0;
+    if (v >= 0) {
       step_on(pat(), track, cursor);
     }
-    flip(f, STEP_ACC, v);
+    step_set_two(pat(), track, cursor, v, had ? pget(P_STVEL2) : 100);
+  } else if (id == P_STVEL2) { /* (nothing to set without a second sound) */
+    if (pget(P_STVOICE2) >= 0) {
+      step_set_two(pat(), track, cursor, pget(P_STVOICE2), v);
+    }
   } else if (id == P_STPROB || id == P_LTUNE || id == P_LDECAY) { /* (on a rest: the step comes on too) */
     pattern_t *p = pat();
     if (v) {
@@ -658,6 +690,11 @@ static uint16_t voice_color(int t, int v) {
   return machine_kit(machine_of(t)) ? th->track[FAMILY[v % 22]] : th->track[v % 8];
 }
 
+static uint16_t dimmed(uint16_t c, int vel) { /* a step's color, darker the softer it is */
+  int k = vel >= 96 ? 16 : 4 + vel / 8;
+  return (uint16_t)(((c >> 11) * k >> 4) << 11 | ((c >> 5 & 63) * k >> 4) << 5 | ((c & 31) * k >> 4));
+}
+
 static void draw_cell(int t, int s) {
   int x = CELL_X + s * CELL_W, y = GRID_Y + t * ROW_H;
   pattern_t *p = pat();
@@ -665,12 +702,16 @@ static void draw_cell(int t, int s) {
     rect(x, y, CELL_W, 15, th->bg);
     return;
   }
-  int f = p->flag[t][s], on = f & STEP_ON, acc = f & STEP_ACC;
-  uint16_t c = !on ? ((s & 3) ? th->off : th->beat) : voice_color(t, p->val[t][s]);
+  int f = p->flag[t][s], on = f & STEP_ON, vel = step_vel(shown(), t, s), acc = vel >= 112, two = step_two(shown(), t, s);
+  uint16_t c = !on ? ((s & 3) ? th->off : th->beat) : dimmed(voice_color(t, p->val[t][s]), vel);
   rect(x, y, CELL_W - 2, 15, c);
   rect(x + CELL_W - 2, y, 2, 15, th->bg);
-  if (on && acc) {
+  if (on && acc) { /* struck hard: a white cap */
     rect(x, y, CELL_W - 2, 3, th->text);
+  }
+  if (on && two >= 0) { /* a second sound: the cell's lower half */
+    rect(x, y + 8, CELL_W - 2, 1, th->bg);
+    rect(x, y + 9, CELL_W - 2, 6, dimmed(voice_color(t, two), step_vel2(shown(), t, s)));
   }
   int pr = p->prob[t][s] % PROBS;
   if (on && pr) { /* PROB: the cell lit as far up as its chance, the rest of it dim */
@@ -1101,7 +1142,7 @@ static void changed(int id) { /* a parameter changed: show it where it shows */
   if (id == P_BPM || id == P_SYNC) {
     draw_transport();
   }
-  if (id == P_MACHINE || id == P_VOICE || id == P_STVOICE) {
+  if (id == P_MACHINE || id == P_VOICE || is_step_voice(id)) {
     draw_track_chip();
   }
   if (id == P_MACHINE) { /* another machine: other values for the controller */
@@ -1124,7 +1165,7 @@ static void changed(int id) { /* a parameter changed: show it where it shows */
       draw_body();
     }
   }
-  if (id == P_STEP || id == P_MACHINE || id == P_VOICE || id == P_STVOICE) { /* the other knobs show this step, this machine */
+  if (id == P_STEP || id == P_MACHINE || id == P_VOICE || is_step_voice(id)) { /* the other knobs show this step, this machine */
     draw_knobs();
   } else {
     for (int k = 0; k < 4; k++) {
@@ -1153,9 +1194,9 @@ static void turn(int id, int e) {
     return;
   }
   int lo = plo(id), hi = phi(id), v = pget(id);
-  if (id == P_VOICE || id == P_STVOICE) { /* one voice a detent, past the ones this machine has none of */
+  if (id == P_VOICE || is_step_voice(id)) { /* one voice a detent, past the ones this machine has none of */
     int m = machine_of(track), n = v > hi ? hi + 1 : v;
-    lo = id == P_STVOICE ? -1 : 0;
+    lo = is_step_voice(id) ? -1 : 0;
     if (v < 0 && d > 0) { /* from a rest: the track's voice, or the nearest one this machine has */
       n = nearest_voice(m, song.track[track].voice);
     } else {
@@ -1196,9 +1237,11 @@ static void turn(int id, int e) {
 static int8_t white_of[KEY_COUNT], black_of[KEY_COUNT];
 
 /* with REC: into the step nearest (a little early is the next one's, which then isn't struck twice), or (stopped) into
- * the cursor's, which then moves on */
+ * the cursor's, which then moves on. Two different sounds on a step both stay, a third takes the second's place */
 static void record(int t, int v, int vel) {
-  int s = cursor, early = 0;
+  static uint32_t struck_at;
+  static int8_t struck_t = -1, struck_s;
+  int s = cursor, early = 0, add = playing;
   pattern_t *p = pat();
   if (!rec) {
     return;
@@ -1206,16 +1249,28 @@ static void record(int t, int v, int vel) {
   if (playing) {
     s = step_nearest(&early);
     if (early) {
-      step_played(t, s); /* (first: the step may come any moment) */
+      step_played(t, s, v); /* (first: the step may come any moment) */
       p = s ? p : &song.pat[song.pattern];
     }
+  } else if (struck_t >= 0 && millis() - struck_at < 40) { /* struck together with the one before: its step */
+    s = struck_s;
+    add = struck_t == t;
   }
-  if (!(p->flag[t][s] & STEP_ON)) {
+  if (!(p->flag[t][s] & STEP_ON) || !add) {
+    int rolls = p->flag[t][s] & STEP_RAT;
     step_clear(p, t, s);
+    p->val[t][s] = (uint8_t)v;
+    p->flag[t][s] = (uint8_t)(STEP_ON | rolls);
   }
-  p->val[t][s] = (uint8_t)v;
-  p->flag[t][s] = (uint8_t)(STEP_ON | (vel > 110 ? STEP_ACC : 0) | (p->flag[t][s] & STEP_RAT));
-  if (!playing) {
+  if (p->val[t][s] == v) {
+    step_set_vel(p, t, s, vel);
+  } else {
+    step_set_two(p, t, s, v, vel);
+  }
+  if (!playing && s == cursor) {
+    struck_t = (int8_t)t;
+    struck_s = (int8_t)s;
+    struck_at = millis();
     cursor = (cursor + 1) % song.length;
     draw_knobs();
   }
@@ -1701,6 +1756,9 @@ static void sanitize(void) {
         q->prob[t][s] = q->prob[t][s] < PROBS ? q->prob[t][s] : 0;
         q->ltune[t][s] &= 127;
         q->ldecay[t][s] &= 127;
+        if (step_two(p, t, s) >= USER_MAX) {
+          step_set_two(q, t, s, -1, 0);
+        }
         if (q->val[t][s] >= USER_MAX) { /* (a pack's kit's steps stay while it's away: one a key, up to 27) */
           step_clear(q, t, s);
         }
@@ -1740,8 +1798,8 @@ void setup(void) {
 static int fbank;
 static void fader_set(int id, int val) { /* a fader's 0..127 over the parameter's range, as a CC (cc_in) */
   int lo = plo(id), hi = phi(id), v = lo + (val * (hi - lo) + 63) / 127;
-  if (id == P_VOICE || id == P_STVOICE) {
-    v = id == P_STVOICE && val < 4 ? -1 : nearest_voice(machine_of(track), v < 0 ? 0 : v); /* (the bottom: a rest) */
+  if (id == P_VOICE || is_step_voice(id)) {
+    v = is_step_voice(id) && val < 4 ? -1 : nearest_voice(machine_of(track), v < 0 ? 0 : v); /* (the bottom: a rest) */
   }
   if (v != pget(id)) {
     pset(id, v);
@@ -1906,7 +1964,7 @@ void loop(void) {
     } else if (page == PG_FX) {
       draw_fx();
     } else if (page == PG_PATTERN) {
-      toast(sub ? "PROB TUNE DECAY" : "STEP KNOBS");
+      toast(sub == 2 ? "SECOND SOUND" : sub ? "PROB TUNE DECAY" : "STEP KNOBS");
     }
   }
   if (button_pressed(BTN_PLAY)) {

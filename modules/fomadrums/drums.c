@@ -10,7 +10,7 @@
  *   kits      a data pack each, FOMAKIT, FOMAKIT2 .. FOMAKIT8 (fomakit.py): named machines made from .wav files, as
  *             FOMAJAM's store kits are. The pack's name is its slot, which a saved track keeps. A drum kit has the 22 voices (bd.wav, sd.wav, ...: the others as the
  *             neighbours stand in for them); else one voice a key (a break's slices), and a hit cuts
- *             the one before it. An empty slot is skipped by the MACHINE knob; a track saved on one keeps it, and
+ *             the one before it (two struck together both sound). An empty slot is skipped by the MACHINE knob; a track saved on one keeps it, and
  *             plays the 909 (or, a break's, nothing) until its pack is back.
  *
  * A pack holds a bank, as FOMAJAM's helpers write its store (little-endian):
@@ -43,6 +43,7 @@ typedef struct {
 #define M_USER M_ROM
 #define IS_USER(m) ((m) >= M_USER && (m) < M_USER + USER_KITS)
 static const char *const PACK[USER_KITS] = {"FOMAKIT", "FOMAKIT2", "FOMAKIT3", "FOMAKIT4", "FOMAKIT5", "FOMAKIT6", "FOMAKIT7", "FOMAKIT8"};
+#define TOGETHER 1323u                /* two slices within 30 ms are struck together: both sound */
 #define TAIL_SHIFT 7                  /* a cut sound's slide to 0: ~3 ms */
 
 static int clamp(int v, int lo, int hi) {
@@ -487,9 +488,11 @@ static void drum_hit(int t, int v, int vel, int ltune, int ldecay) {
   if (r < 0) {
     return;
   }
-  if (!machine_kit(m)) { /* a break: one slice at a time, whatever rings on the track */
+  if (!machine_kit(m)) { /* a break: a slice cuts what rings on the track, but for one struck together with it */
     for (int i = 0; i < POLY; i++) {
-      voice_cut(t, &dv[t][i]);
+      if (dv[t][i].t > TOGETHER) {
+        voice_cut(t, &dv[t][i]);
+      }
     }
     hx_cut(t);
   }

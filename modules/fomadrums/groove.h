@@ -14,7 +14,7 @@
 
 /* a step: what plays (the drum machine's voice) and how */
 #define STEP_ON 1
-#define STEP_ACC 2
+#define STEP_ACC 2 /* full velocity: the presets', and songs saved before steps had their own */
 #define STEP_RAT 0x38 /* a ratchet: the step played RATCHET[(flag & STEP_RAT) >> 3] times across it */
 #define RAT_SHIFT 3
 static const uint8_t RATCHET[8] = {1, 2, 3, 4, 6, 8, 8, 8};
@@ -43,6 +43,13 @@ typedef struct {
   uint8_t ldecay[TRACKS][STEPS];
 } pattern_t;
 
+/* what came later, kept after the patterns so that the songs saved before still load (all 0 there): how hard each step
+ * is struck, and a second sound on it */
+typedef struct {
+  uint8_t vel[TRACKS][STEPS]; /* bits 0-6: 1..127, 0: as STEP_ACC says; bit 7: VEL2's top bit */
+  uint8_t two[TRACKS][STEPS]; /* bits 0-4: the second voice + 1, 0: none; bits 5-7: the rest of VEL2 (of 16 levels) */
+} more_t;
+
 /* the whole song: it is what SAVE keeps too */
 typedef struct {
   uint8_t version, bpm, swing, length, theme, dtime, dfdbk, drive;
@@ -60,11 +67,22 @@ typedef struct {
   uint8_t rxch[TRACKS];   /* the channel each track hears: 0 none, else 1 + it */
   uint8_t spare[8];
   pattern_t pat[PATTERNS];
+  more_t more[PATTERNS];
 } song_t;
 
 _Static_assert(sizeof(song_t) <= 2 * 8176, "the song must fit in two of the dock's banks");
 
 extern song_t song; /* written by loop() only; audio() reads it */
+
+static inline int step_vel(int p, int t, int s) {
+  int v = song.more[p].vel[t][s] & 127;
+  return v ? v : song.pat[p].flag[t][s] & STEP_ACC ? 127
+                                                   : 100;
+}
+static inline int step_two(int p, int t, int s) { return (song.more[p].two[t][s] & 31) - 1; } /* -1: none */
+static inline int step_vel2(int p, int t, int s) {
+  return (song.more[p].two[t][s] >> 5 | (song.more[p].vel[t][s] >> 7) << 3) * 8 + 7;
+}
 
 /* ---- the engine (engine.c). Written by audio(): loop() starts and stops it with clock_start() / clock_stop() */
 extern volatile uint8_t playing;
@@ -79,7 +97,7 @@ extern volatile uint32_t scope_at; /* where the next frame goes (it only counts 
 void engine_tempo(void);             /* after the tempo or the delay time change */
 void live_on(int t, int v, int vel); /* play track t now: a drum voice */
 int step_nearest(int *early);        /* the step nearest to now; early: it is the next one, which has yet to play */
-void step_played(int t, int s);      /* t's step s was just played by hand, early: when it comes it isn't struck again */
+void step_played(int t, int s, int v); /* t's step s had v just played by hand, early: when it comes v isn't struck again */
 void midi_out(int status, int d1, int d2); /* a message out over MIDI, sent in order with the notes */
 
 /* ---- the machines: the modeled drums, the Plaits and E-FM kits (voices.c), the sample kit (the data pack) */

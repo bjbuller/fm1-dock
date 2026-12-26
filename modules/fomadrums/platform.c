@@ -318,7 +318,8 @@ static void midi_flush(void)
 static uint32_t frames_out;                        /* frames rendered so far: the clock's time */
 static void clock_in_rt(uint32_t st) { clock_in(st, 1, frames_out); }
 
-/* ---- the song: banks 1 and 2 of the module's flash (fm1-dock's bank_save_n), up to HB_BANK_MAX bytes each */
+/* ---- the song: banks 1 and 2 of the module's flash (fm1-dock's bank_save_n), up to HB_BANK_MAX bytes each. One saved
+ * when the song was shorter loads too: what was added since is 0 */
 int settings_load(void *p, uint32_t n)
 {
     uint8_t *b = p;
@@ -327,8 +328,10 @@ int settings_load(void *p, uint32_t n)
         return -1;
     while (at < n) {
         uint32_t k = n - at > HB_BANK_MAX ? HB_BANK_MAX : n - at;
-        if (H->bank_load_n(idx, b + at, k) != (int)k)
+        int got = H->bank_load_n(idx, b + at, k);
+        if (got != (int)k && (got <= 0 || got > (int)k || at + k < n))
             return -1;
+        memset(b + at + got, 0, k - (uint32_t)got);
         at += k;
         idx++;
     }

@@ -65,7 +65,8 @@ void engine_tempo(void) {
 
 /* ---- ratchets: a step's repeats, spread evenly across the step (with the step's locks) */
 static struct {
-  uint8_t left, val, vel, ltune, ldecay;
+  uint8_t left, val, vel, ltune, ldecay, vel2;
+  int8_t two; /* the second sound (-1: none) */
   int32_t every, next;
 } rat[TRACKS];
 
@@ -86,6 +87,9 @@ static void rat_tick(uint32_t n) {
     rat[t].next -= (int32_t)n;
     while (rat[t].left && rat[t].next <= 0) {
       drums_hit(t, rat[t].val, rat[t].vel, rat[t].ltune, rat[t].ldecay);
+      if (rat[t].two >= 0) {
+        drums_hit(t, rat[t].two, rat[t].vel2, rat[t].ltune, rat[t].ldecay);
+      }
       rat[t].left--;
       rat[t].next += rat[t].every;
     }
@@ -93,7 +97,8 @@ static void rat_tick(uint32_t n) {
 }
 
 static volatile uint32_t step_at, step_len; /* the step playing: how far in it is, and how long it is, in frames */
-static volatile uint8_t skip[TRACKS];       /* 1 + the step a track doesn't strike: played by hand just before it */
+static volatile uint8_t skip[TRACKS];       /* 1 + the step that had some of its sounds played by hand just before it, */
+static volatile uint32_t skip_v[TRACKS];    /* and which: a bit a voice. The step doesn't strike those */
 
 int step_nearest(int *early) {
   int s, len = song.length < 1 ? 1 : song.length > STEPS ? STEPS
@@ -108,7 +113,10 @@ int step_nearest(int *early) {
   return !*early ? s : s + 1 >= len ? 0 : s + 1;
 }
 
-void step_played(int t, int s) { skip[t] = (uint8_t)(s + 1); }
+void step_played(int t, int s, int v) {
+  skip_v[t] = (skip[t] == s + 1 ? skip_v[t] : 0) | 1u << (v & 31);
+  skip[t] = (uint8_t)(s + 1);
+}
 
 static uint8_t tick6;    /* the clock's tick in the step: a step on every 6th */
 static int32_t swing_in; /* a swung step waiting: the frames until it plays (-1: none) */
@@ -127,7 +135,7 @@ static void next_step(void) {
   step_at = 0;
   for (int t = 0; t < TRACKS; t++) {
     uint8_t f = p->flag[t][s];
-    int by_hand = skip[t] == s + 1;
+    uint32_t by_hand = skip[t] == s + 1 ? skip_v[t] : 0;
     skip[t] = 0;
     rat[t].left = 0;
     if (!(f & STEP_ON) || (song.mute >> t & 1)) {
@@ -137,19 +145,24 @@ static void next_step(void) {
     if (pr && roll() % 100u >= PROB_PCT[pr]) { /* PROB: not this time (a ratchet's whole roll with it) */
       continue;
     }
-    int r = RATCHET[(f & STEP_RAT) >> RAT_SHIFT], vel = f & STEP_ACC ? 127 : 100;
+    int r = RATCHET[(f & STEP_RAT) >> RAT_SHIFT], vel = step_vel(cur_pattern, t, s), two = step_two(cur_pattern, t, s), vel2 = step_vel2(cur_pattern, t, s);
     int lt = p->ltune[t][s], ld = p->ldecay[t][s];
     if (r > 1) { /* a ratchet: r hits across the step, the first now */
       int32_t every = (int32_t)step_len / r;
       rat[t].left = (uint8_t)(r - 1);
       rat[t].val = p->val[t][s];
       rat[t].vel = (uint8_t)vel;
+      rat[t].two = (int8_t)two;
+      rat[t].vel2 = (uint8_t)vel2;
       rat[t].ltune = (uint8_t)lt;
       rat[t].ldecay = (uint8_t)ld;
       rat[t].every = rat[t].next = every;
     }
-    if (!by_hand) {
+    if (!(by_hand >> (p->val[t][s] & 31) & 1)) {
       drums_hit(t, p->val[t][s], vel, lt, ld);
+    }
+    if (two >= 0 && !(by_hand >> two & 1)) {
+      drums_hit(t, two, vel2, lt, ld);
     }
   }
 }

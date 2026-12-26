@@ -10,7 +10,7 @@ import struct
 import subprocess
 import sys
 import wave
-from math import pi, sin
+from math import cos, pi, sin
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
@@ -81,14 +81,60 @@ def make_break():
     return f"FOMAKIT3={OUT / 'fomadrums-break.bin'}"
 
 
-def steps_of(banks, pattern, track):
-    """a saved song's steps of a track: {step: voice} (groove.h's song_t; the song is banks 1 and 2)"""
+def song_of(banks):
+    """a saved song (groove.h's song_t: banks 1 and 2)"""
     d = banks.read_bytes()
     n = struct.unpack_from("<3i", d)
     size = (len(d) - 256 * 4) // 256
-    song = b"".join(d[256 * 4 + size * b:256 * 4 + size * b + n[b]] for b in (1, 2))
-    at = len(song) - 1 - 16 * 640 + 640 * pattern + 16 * track
+    return b"".join(d[256 * 4 + size * b:256 * 4 + size * b + n[b]] for b in (1, 2))
+
+
+PATS = 167                                         # where song_t's patterns are, and what follows them
+MORE = PATS + 16 * 640
+
+
+def steps_of(banks, pattern, track):
+    """a saved song's steps of a track: {step: voice}"""
+    song, at = song_of(banks), PATS + 640 * pattern + 16 * track
     return {s: song[at + s] for s in range(16) if song[at + 128 + s] & 1}
+
+
+def layers_of(banks, pattern, track):
+    """and {step: (velocity, second voice or -1)}"""
+    song, at = song_of(banks), MORE + 256 * pattern + 16 * track
+    return {s: (song[at + s] & 127, (song[at + 128 + s] & 31) - 1) for s in steps_of(banks, pattern, track)}
+
+
+def layers():
+    """how hard each hit was, and two sounds on a step"""
+    kit, banks = make_break(), OUT / "fomadrums-banks3.bin"
+    banks.unlink(missing_ok=True)
+    rec = "T 100\nE 0 7\nT 150\nE 6 9\nT 700\nB 13\nb 13\nT 800\nB 12\nb 12\n"
+    s = rec + "T 2800\nP 2 30\nT 3300\nP 2 70\nT 3800\nP 2 120\nT 3805\nP 9 90\nT 4600\nB 13\nb 13\n"
+    _, x = run("levels", "smk", s + "T 8700\nB 12\nb 12\nT 9000\nB 9\nb 9\nT 9800\n", [kit], banks)
+    got = layers_of(banks, 9, 7)
+    check("velocity kept", [got.get(i, (0,))[0] for i in (0, 4, 8)] == [30, 70, 120], f"hits of 30, 70 and 120: {got}")
+    p = [peak(x, 6.81 + t, 6.95 + t) for t in (0, 0.5)]
+    check("velocity played", abs(p[1] / max(p[0], 1) - 70 / 30) < 0.4, f"and they play back so ({p})")
+    both = x[int((7.8 + 0.02) * 44100):int((7.8 + 0.17) * 44100)]
+    tone = [abs(sum(v * complex(cos(2 * pi * f * i / 44100), sin(2 * pi * f * i / 44100)) for i, v in enumerate(both))) for f in (400, 1100, 700)]
+    check("two on a step", got.get(8) == (120, 9) and min(tone[:2]) > 8 * tone[2],
+          f"slices 3 and 10 struck together are both on step 9 and both sound ({[int(t / 1e4) for t in tone]}: 400, 1100, 700 Hz)")
+    # a hit on a step that has another sound is added; the same sound again takes its new velocity; stopped, it is replaced
+    s = rec.replace("B 12\nb 12\n", "P 4 50\nT 900\nB 13\nb 13\nT 950\nB 9\nb 9\nT 1700\n")
+    run("stopped", "smk", s, [kit], banks)
+    got = steps_of(banks, 9, 7), layers_of(banks, 9, 7)
+    check("step entry", got[0][0] == 4 and got[1][0] == (50, -1), f"stopped, a pad writes the cursor's step anew ({got[1][0]})")
+    # a song of the version before (it ended after the patterns): it loads, its accents loud
+    d, size = bytearray(banks.read_bytes()), (banks.stat().st_size - 1024) // 256
+    struct.pack_into("<i", d, 8, MORE + 1 - size)
+    d[1024 + size + PATS + 640 * 9 + 16 * 7 + 128 + 4 - 0] |= 2        # step 5's accent
+    banks.write_bytes(d)
+    old = steps_of(banks, 9, 7)
+    _, x = run("old", "smk", "T 300\nB 12\nb 12\nT 2300\nB 12\nb 12\nT 2600\nB 9\nb 9\nT 3500\n", [kit], banks)
+    check("old song", steps_of(banks, 9, 7) == old and len(song_of(banks)) > MORE + 4000 and
+          abs(peak(x, 0.82, 0.95) / max(peak(x, 1.32, 1.45), 1) - 1.27) < 0.1,
+          f"a song saved before loads with its steps, an accent at 127 and the rest at 100 ({peak(x, 0.82, 0.95)} / {peak(x, 1.32, 1.45)})")
 
 
 def breaks():
@@ -186,6 +232,7 @@ def main():
     else:
         check("acoustic kit", False, f"{KIT} missing (modules/fomadrums/kit/fetch.sh, fomakit.py)")
     breaks()
+    layers()
     pops()
     print(f"{len(failures)} failed" if failures else "all ok")
     sys.exit(1 if failures else 0)
