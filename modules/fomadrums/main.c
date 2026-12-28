@@ -1865,6 +1865,33 @@ static void pick_kit(int d) {
   draw_knobs();
 }
 
+/* a pad held and < >: that track's kit alone, heard at once. -1: no pad is held that is a track's */
+static int pad_track(void) {
+  for (int p = 0; p < PAD_COUNT; p++) {
+    if (pad_held(p) && !(page == PG_PATTERN && !rec) && !pads_slices()) {
+      return p & 7;
+    }
+  }
+  return -1;
+}
+static void pick_one(int t, int d) {
+  int n = machine_count(), k = song.track[t].machine;
+  set_track(t);
+  do {
+    k += d;
+    k = k < 0 ? n - 1 : k >= n ? 0 : k;
+  } while (machine_empty(k) || !machine_kit(k));
+  pset(P_MACHINE, k);
+  changed(P_MACHINE);
+  live_on(t, song.track[t].voice, 100);
+  dirty = 1;
+  char s[16];
+  int i = append(s, 0, machine_name(k));
+  i = append(s, i, " ");
+  append(s, i, voice_name(k, song.track[t].voice));
+  toast(s);
+}
+
 static void sanitize(void) {
   for (int t = 0; t < TRACKS; t++) { /* a track on a kit that isn't there now keeps its slot, for when it is again */
     track_t *d = &song.track[t];
@@ -2155,7 +2182,12 @@ void loop(void) {
     toast(BANK[fbank]);
   }
   if (button_pressed(BTN_LEFT) != button_pressed(BTN_RIGHT)) {
-    pick_kit(button_pressed(BTN_RIGHT) ? 1 : -1);
+    int d = button_pressed(BTN_RIGHT) ? 1 : -1, one = pad_track();
+    if (one >= 0) {
+      pick_one(one, d);
+    } else {
+      pick_kit(d);
+    }
   }
   if (button_pressed(BTN_REC)) {
     set_rec(!rec);

@@ -19,6 +19,8 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   which then isn't struck twice. How hard each was is kept. A different sound on a step that has one is added to it (a
   third takes the second's place); two slices of a break sound together when they are struck together. Stopped, REC
   writes each hit to the cursor's step and moves on; hits at once share a step.
+* **One hit, one sound:** a hit by hand within 40 ms of the pattern's own of that sound is one strike with it. A pad's
+  bounce (a second strike within 35 ms, or a much softer one within 80) isn't taken.
 * **SMK-37 pitch wheel:** how fast a held pad (or key) rolls: up a little 1/16, all the way 1/32, down a little 1/8, all
   the way 1/4; at rest it plays once. While playing, a roll keeps to the steps from the one it was struck on, swing
   too; with REC on each of its hits is recorded, a 1/32 as a step with a ratchet of two.
@@ -46,7 +48,8 @@ these on all eight tracks the grid names each track's sound. A break's slices si
 an SMK-37, while that track is chosen, all 16 pads play them, 1-8 on the top row and 9-16 on the bottom one.
 
 On an SMK-37 **<** and **>** put a whole kit on all eight tracks, the steps staying as they are; the mix of machines
-there was before is among them (KIT MIXED).
+there was before is among them (KIT MIXED). With a pad held they change that pad's track alone, and play it.
+(On PATTERN the pads are steps until REC: there, or on an FM-1, MACHINE is the track's own knob, on SOUND's MORE too.)
 
 `kit/fetch.sh` fetches ACOUST's recordings and `fomakit.py kit/kit.txt fomakit.bin` makes it. No recording of a famous
 break is here: they aren't free to pass on. `tests/fomadrums_check.py` runs the module on a computer.

@@ -259,6 +259,26 @@ def controls():
     _, x = run("expr", "smk", s, kits)
     a, b, c = peak(x, 0.7, 0.9), peak(x, 1.3, 1.5), peak(x, 1.9, 2.1)
     check("expression", b < a / 20 and abs(c - a) < a / 20, f"toe down open, heel closed: {a}, {b}, {c}")
+    # a pad's bounce isn't a hit, fast hits are (stopped, REC writes each hit it takes to a step of its own)
+    rec = start + "B 13\nb 13\nT 800\n"
+    save = "T 2500\nB 13\nb 13\nT 2550\nB 9\nb 9\nT 3400\n"
+    for name, hits, want in (("fast hits", [(i * 62, 110 - i * 5, 30) for i in range(8)], 8),
+                             ("a bounce", [(0, 110, 12), (22, 100, 20), (400, 110, 25), (460, 30, 10)], 2)):
+        banks.unlink(missing_ok=True)
+        ev = sorted([(1000 + t, f"H 8 {v}") for t, v, n in hits] + [(1000 + t + n, "h 8") for t, v, n in hits])
+        run("bounce", "smk", rec + "".join(f"T {t}\n{c}\n" for t, c in ev) + save, kits, banks)
+        check(name, len(steps_of(banks, 9, 0)) == want, f"{len(hits)} strikes, {len(steps_of(banks, 9, 0))} hits")
+    # a hit by hand 20 ms after the pattern's own, and 20 ms before it: one kick (0.05 s) each time, not two
+    s = rec + "P 8 110\nT 900\nB 13\nb 13\nT 1000\nB 12\nb 12\n"
+    _, x = run("once", "smk", s + "T 3020\nP 8 110\nT 4980\nP 8 110\nT 6000\nP 8 110\nT 6500\n", kits)
+    got = [peak(x, a, a + 0.012) for a in (3.01, 3.057, 4.99, 5.037, 6.01)]
+    check("one strike", min(got[0], got[2], got[4]) > 5000 and max(got[1], got[3]) < 1500, f"by hand on the pattern's kick, late and early: {got}")
+    # a pad held and >: its track's kit alone
+    banks.unlink(missing_ok=True)
+    run("one", "smk", "T 100\nB 17\nb 17\nT 400\nH 9 100\nT 500\nB 17\nb 17\nT 600\nB 17\nb 17\nT 700\nh 9\nT 800\nH 2 100\nT 850\nB 17\nb 17\nT 900\nh 2\n"
+        "T 1000\nB 9\nb 9\nT 1900\n", kits, banks)
+    got = [song_of(banks)[12 + 16 * t] for t in range(8)]
+    check("one drum's kit", got == [0, 2, 1, 0, 0, 0, 0, 0], f"a pad held, > twice, and a top pad, > once: machines {got}")
     # the mod wheel: every kind of kit shorter, the attack as it was, and back
     def length(x, t):                           # ms until it stays under a tenth of its peak
         env = [peak(x, t + i * 0.005, t + i * 0.005 + 0.01) for i in range(150)]

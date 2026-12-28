@@ -144,6 +144,24 @@ int roll_next(rolled_t *r) {
   return 1;
 }
 
+/* a hit by hand on a sound the pattern plays too is seldom at the same instant: two strikes a few ms apart, heard as a
+ * double hit. Within TWICE of each other they are one, whichever came first */
+#define TWICE 1764u /* 40 ms */
+static uint32_t clk; /* frames, for this */
+typedef struct {
+  uint32_t at;
+  int8_t v; /* its voice + 1, 0: none yet */
+} last_t;
+static last_t by_live[TRACKS], by_pat[TRACKS];
+static void struck(last_t *l, int v) {
+  l->at = clk;
+  l->v = (int8_t)(v + 1);
+}
+static int just(const last_t *l, int v) {
+  uint32_t most = step_len / 3 < TWICE ? step_len / 3 : TWICE;
+  return playing && l->v == v + 1 && clk - l->at < most;
+}
+
 static void roll_hit(int t, int half) {
   drums_hit(t, held[t].v, held[t].vel, NO_LOCK, NO_LOCK);
   held[t].since = 0;
@@ -171,6 +189,7 @@ static int roll_step(int t) {
 static void roll_run(uint32_t n) { /* between the steps, and when stopped */
   int mid = playing && roll_rate == ROLL_32 && play_step >= 0 && !half_done && 2 * step_at >= step_len;
   half_done |= (uint8_t)mid;
+  clk += n;
   for (int t = 0; t < TRACKS; t++) {
     if (!held[t].on) {
       continue;
@@ -229,7 +248,8 @@ static void next_step(void) {
       rat[t].ldecay = (uint8_t)ld;
       rat[t].every = rat[t].next = every;
     }
-    if (!(by_hand >> (p->val[t][s] & 31) & 1)) {
+    if (!(by_hand >> (p->val[t][s] & 31) & 1) && !just(&by_live[t], p->val[t][s])) {
+      struck(&by_pat[t], p->val[t][s]);
       drums_hit(t, p->val[t][s], vel, lt, ld);
     }
     if (two >= 0 && !(by_hand >> two & 1)) {
@@ -329,7 +349,10 @@ void audio(int32_t *out, uint32_t frames) {
     if (kind == EV_MIDI) {
       midi_send(queue[q].a, queue[q].b, queue[q].c);
     } else if (kind == EV_ON) {
-      drums_hit(t, queue[q].b, queue[q].c, NO_LOCK, NO_LOCK);
+      if (!just(&by_pat[t], queue[q].b)) {
+        drums_hit(t, queue[q].b, queue[q].c, NO_LOCK, NO_LOCK);
+        struck(&by_live[t], queue[q].b);
+      }
     } else if (kind == EV_HOLD) {
       roll_start(t, queue[q].b, queue[q].c);
     } else if (kind == EV_LET) {

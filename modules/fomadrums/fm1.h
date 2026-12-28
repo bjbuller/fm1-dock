@@ -31,6 +31,7 @@ int key_velocity(int k); /* 1..127 (a key whose force is not sensed: 100) */
 #define PAD_COUNT 16
 int pad_pressed(int p);
 int pad_released(int p);
+int pad_held(int p);
 int pad_velocity(int p);
 /* a pad's light: rgb (0xRRGGBB) where the host takes any color, else level: 0 the pad's idle color (dark), 1 amber, 2 teal */
 void pad_light(int p, int level, uint32_t rgb);

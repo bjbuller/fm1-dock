@@ -34,7 +34,8 @@ static int32_t ev_enc[ENC_COUNT];
 static uint32_t ps_kdown, ps_kup, ps_bdown, ps_bup; /* this pass's */
 static int32_t ps_enc[ENC_COUNT];
 static uint8_t key_vel[KEY_COUNT];
-static uint32_t ev_pads, ps_pads, ev_padsup, ps_padsup;
+static uint32_t ev_pads, ps_pads, ps_padsup;
+static void pads_pass(void);
 static uint8_t pad_vel[PAD_COUNT];
 
 static void hb_ui(uint32_t ev, int32_t arg)
@@ -78,12 +79,13 @@ static void hb_ui(uint32_t ev, int32_t arg)
 static void pass_begin(void)                       /* what loop() sees this pass */
 {
     int e;
-    ps_kdown = ev_kdown, ps_kup = ev_kup, ps_bdown = ev_bdown, ps_bup = ev_bup, ps_pads = ev_pads, ps_padsup = ev_padsup;
-    ev_kdown = ev_kup = ev_bdown = ev_bup = ev_pads = ev_padsup = 0;
+    ps_kdown = ev_kdown, ps_kup = ev_kup, ps_bdown = ev_bdown, ps_bup = ev_bup, ps_pads = ev_pads, ps_padsup = 0;
+    ev_kdown = ev_kup = ev_bdown = ev_bup = ev_pads = 0;
     for (e = 0; e < ENC_COUNT; e++) {
         ps_enc[e] = ev_enc[e];
         ev_enc[e] = 0;
     }
+    pads_pass();
 }
 
 uint32_t keys(void) { return in_keys; }
@@ -249,6 +251,41 @@ int text_height(int font) { return font == FONT_BIG ? 32 : 16; }
 static uint32_t mq[MQ];
 static volatile uint32_t mq_r, mq_w;
 static void clock_in_rt(uint32_t st);
+/* a pad struck fast bounces: the dock sends a second strike a few ms after the first, often a weak one. Not taken:
+ * one within 35 ms of the last, or within 80 ms and under half as hard. (Fast hands are 60 ms apart and more, a hit
+ * like the one before.) A let-go counts once the pad has stayed up for 20 ms */
+#define PAD_BOUNCE 35u
+#define PAD_GHOST 80u
+#define PAD_UP 20u
+static uint32_t pad_at[PAD_COUNT], pad_up_at[PAD_COUNT];
+static uint16_t in_pads, pads_going;                /* held; let go, not yet for PAD_UP */
+int pad_held(int p) { return p >= 0 && p < PAD_COUNT && (in_pads >> p & 1u); }
+static void pads_pass(void)
+{
+    uint32_t now = millis();
+    for (uint32_t p = 0; p < PAD_COUNT; p++)
+        if ((pads_going >> p & 1u) && now - pad_up_at[p] >= PAD_UP) {
+            pads_going &= (uint16_t)~(1u << p);
+            in_pads &= (uint16_t)~(1u << p);
+            ps_padsup |= 1u << p;
+        }
+}
+static void pad_in(uint32_t p, uint32_t vel)
+{
+    uint32_t now = millis(), dt = now - pad_at[p];
+    if (!vel) {
+        pads_going |= (uint16_t)(1u << p);
+        pad_up_at[p] = now;
+        return;
+    }
+    pads_going &= (uint16_t)~(1u << p);
+    in_pads |= (uint16_t)(1u << p);
+    if (pad_vel[p] && (dt < PAD_BOUNCE || (dt < PAD_GHOST && vel * 2u < pad_vel[p])))
+        return;
+    pad_at[p] = now;
+    pad_vel[p] = (uint8_t)vel;
+    ev_pads |= 1u << p;
+}
 static void hb_midi(uint32_t st, uint32_t d1, uint32_t d2)
 {
     if (st >= 0xF8u) {                             /* clock and transport: the audio interrupt (HB_F_MIDI_RT) */
@@ -256,13 +293,7 @@ static void hb_midi(uint32_t st, uint32_t d1, uint32_t d2)
         return;
     }
     if (board_smk && (st == 0x99u || st == 0x89u) && d1 >= 36u && d1 <= 51u) {   /* a pad */
-        uint32_t p = d1 >= 44u ? d1 - 44u : d1 - 36u + 8u;
-        if (st == 0x99u && d2) {
-            ev_pads |= 1u << p;
-            ev_padsup &= ~(1u << p);               /* (let go and struck again in one pass: it is held) */
-            pad_vel[p] = (uint8_t)d2;
-        } else
-            ev_padsup |= 1u << p;
+        pad_in(d1 >= 44u ? d1 - 44u : d1 - 36u + 8u, st == 0x99u ? d2 : 0);
         return;
     }
     if (board_smk && (st & 0xF0u) == 0xB0u && d1 >= 70u && d1 <= 73u) {          /* a fader */
