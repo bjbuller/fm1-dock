@@ -7,8 +7,8 @@ import { bank, bounds, clean, decode, dock, drumOf, encode, guess, pcm16, PEAK, 
 const $ = (id) => document.getElementById(id);
 const RATE = 44100, LONGEST = 30;                    // seconds kept of a sample
 // the kit's eight drums, in FOMADRUMS' order and colors
-const LANES = [["BD", "KICK", "#ff4d4d"], ["SD", "SNARE", "#ff8c1a"], ["CH", "HAT", "#ffd11a"], ["OH", "OPEN", "#9be53a"],
-  ["CP", "CLAP", "#2fd6a0"], ["LT", "TOM", "#1fc0e8"], ["RS", "RIM", "#6d98ff"], ["CY", "CYMBAL", "#b07cff"]];
+const LANES = [["BD", "KICK", "#ff4d4d"], ["SD", "SNARE", "#ff8c1a"], ["CH", "HAT", "#ffd21f"], ["OH", "OPEN", "#9be33a"],
+  ["CP", "CLAP", "#2ed39a"], ["LT", "TOM", "#22c3e6"], ["RS", "RIM", "#4d8bff"], ["CY", "CYMBAL", "#a36bff"]];
 const S = { files: [], midi: null, dev: null, packs: null, busy: false };   // files: { name, x } (x at RATE, its silence cut)
 const pads = LANES.map(([voice, label, color]) => ({ voice, label, color, name: "", from: null, db: 0 }));
 
@@ -85,7 +85,9 @@ function drawPads() {
     el.className = `pad${p.from ? "" : " empty"}`;
     el.style.setProperty("--c", p.color);
     hit.className = "hit";
-    hit.textContent = `${i + 1} ${p.name || p.label}`;
+    const said = document.createElement("b");
+    said.textContent = p.name || p.label;
+    hit.append(`${i + 1} ${p.voice}`, said);
     hit.setAttribute("aria-label", `Play ${p.label}`);
     hit.onclick = () => hitPad(i);
     set.className = "set";
@@ -98,7 +100,7 @@ function drawPads() {
       const nl = document.createElement("label"), ll = document.createElement("label"), say = () => { db.textContent = `${p.db > 0 ? "+" : ""}${p.db} dB`; };
       Object.assign(name, { type: "text", maxLength: 6, value: p.name, placeholder: p.label, spellcheck: false });
       name.setAttribute("aria-label", `${p.label} name on the synth`);
-      name.oninput = () => { p.name = name.value = clean(name.value, 6); hit.textContent = `${i + 1} ${p.name || p.label}`; };
+      name.oninput = () => { p.name = name.value = clean(name.value, 6); said.textContent = p.name || p.label; };
       Object.assign(level, { type: "range", min: -18, max: 6, value: p.db });
       level.setAttribute("aria-label", `${p.label} level`);
       level.oninput = () => { p.db = +level.value; say(); };

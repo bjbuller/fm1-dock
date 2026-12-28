@@ -6,54 +6,68 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FomaDrums Kit Maker</title>
 <style>
-:root { --bg:#0c0d10; --panel:#16181d; --line:#2a2e37; --text:#f2f3f5; --dim:#9aa1ad; --accent:#ff9f1c; --bad:#ff6b5e; --good:#58d68d; color-scheme:dark; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
-main { max-width:1120px; margin:0 auto; padding:20px 16px 60px; }
-header { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; margin-bottom:14px; }
-h1 { font-size:20px; margin:0; background:var(--accent); color:#141414; padding:2px 10px; }
-h2 { font-size:15px; margin:0; }
+@FONTS@
+/* the BLACK theme's colors (../themes.h), as the synth's screen draws them */
+:root { color-scheme:dark; --bg:#000; --panel:#101418; --off:#202428; --text:#f2f2f2; --dim:#8d8d99; --accent:#ff9a2e; --bad:#ff6b6b; --good:#9be33a; }
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/24px "Foma Small",ui-monospace,Menlo,Consolas,monospace; }
+header { background:var(--panel); }
+.wide { max-width:1200px; margin:0 auto; padding:0 16px; }
+header .wide { display:flex; flex-wrap:wrap; align-items:center; gap:0 24px; padding-left:0; }
+h1, h2 { font:32px/32px "Foma Big",ui-monospace,Menlo,Consolas,monospace; margin:0; text-transform:uppercase; color:#000; }
+h1 { background:var(--accent); padding:16px; }
+header a { margin-left:auto; padding:8px 0 8px 16px; text-transform:uppercase; text-decoration:none; }
+section { margin-top:32px; }
+section > h2 { padding:8px 16px; }
+#drop { --c:#ff4d4d; } #kit { --c:#ffd21f; } #out { --c:#2ed39a; } #more { --c:#4d8bff; }
+h2 span { background:var(--c); margin:-8px 0 -8px -16px; padding:8px 16px; display:inline-block; }
+section > h2 { background:var(--panel); }
 .ver, .dim { color:var(--dim); }
-section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; }
-.row { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
-.row + .row, h2 + .row { margin-top:10px; }
-button, select, input[type=text], .file { font:inherit; color:var(--text); background:#22262e; border:1px solid #3a404c; border-radius:6px; padding:8px 12px; min-height:40px; }
-button, .file { cursor:pointer; }
-button:hover:not(:disabled), .file:hover { border-color:var(--accent); }
-button:disabled { opacity:.45; cursor:default; }
-button.main { background:var(--accent); color:#141414; border-color:var(--accent); font-weight:700; }
-:focus-visible { outline:2px solid #fff; outline-offset:2px; }
-input[type=range] { accent-color:var(--accent); width:150px; }
-label { display:inline-flex; gap:8px; align-items:center; }
+.row { display:flex; flex-wrap:wrap; gap:12px 16px; align-items:center; margin-top:16px; }
+button, select, input[type=text], .file { font:inherit; color:var(--text); background:var(--off); border:0; border-radius:0; padding:10px 16px; min-height:44px; }
+button, .file { cursor:pointer; text-transform:uppercase; }
+button:hover:not(:disabled), .file:hover, button.main { background:var(--accent); color:#000; }
+button:disabled { background:var(--panel); color:#6e6e78; cursor:default; }
+.file { background:var(--accent); color:#000; } .file:hover { background:#fff; }
+:focus-visible { outline:4px solid #fff; outline-offset:0; }
+input[type=range] { appearance:none; height:24px; background:linear-gradient(var(--off) 0 0) 0 50%/100% 6px no-repeat; cursor:ew-resize; }
+input[type=range]::-webkit-slider-thumb { appearance:none; width:8px; height:24px; background:var(--c); }
+input[type=range]::-moz-range-thumb { border:0; border-radius:0; width:8px; height:24px; background:var(--c); }
+input[type=checkbox] { accent-color:var(--accent); width:20px; height:20px; margin:0; }
+label { display:inline-flex; gap:12px; align-items:center; }
 .file input { position:absolute; opacity:0; width:1px; height:1px; }
-.file:focus-within { outline:2px solid #fff; }
-#drop { border-style:dashed; }
-body.over #drop { border-color:var(--accent); }
-#pads { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:12px; }
-.pad { border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#101216; display:flex; flex-direction:column; }
-.pad .hit { background:var(--c); color:#141414; border:0; border-radius:0; text-align:left; padding:10px; min-height:62px; font-weight:700; }
-.pad.empty .hit { background:#22262e; color:var(--c); }
-.pad.flash .hit { filter:brightness(1.35); }
-.pad .set { padding:8px 10px 10px; display:grid; gap:6px; font-size:13px; }
-.pad .set label { display:grid; grid-template-columns:52px minmax(0,1fr) 44px; gap:6px; }
-.pad .set select { width:100%; min-height:34px; padding:4px 8px; }
+.file:focus-within { outline:4px solid #fff; }
+body.over { box-shadow:inset 0 0 0 8px var(--accent); min-height:100vh; }
+#pads { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-top:16px; }
+.pad { background:var(--panel); }
+.pad .hit { background:var(--c); color:#000; width:100%; min-height:96px; padding:8px; display:flex; flex-direction:column; justify-content:space-between; text-align:left; }
+.pad .hit b { font:32px/32px "Foma Big",monospace; align-self:center; padding-bottom:12px; }
+.pad.empty .hit { background:var(--off); color:var(--c); }
+.pad.flash .hit, .pad .hit:hover:not(:disabled) { background:#fff; color:#000; }
+.pad .set { padding:12px 8px; display:grid; gap:8px; }
+.pad .set label { display:grid; grid-template-columns:48px minmax(0,1fr) 56px; gap:8px; }
+.pad .set select { width:100%; }
 .pad .set input[type=range] { width:100%; }
-#more p { margin:10px 0 0; } #more ul { margin:6px 0 0; padding-left:20px; } a { color:var(--accent); }
-details { margin-top:12px; } summary { cursor:pointer; color:var(--accent); }
-details p { margin:8px 0; } td { padding:2px 14px 2px 0; } td:nth-child(even) { color:var(--dim); padding-right:32px; }
-.pad .set input[type=text] { grid-column:2 / 4; min-height:32px; padding:2px 8px; width:100%; }
-#say, #note { min-height:22px; margin:10px 0 0; }
+.pad .set input[type=text] { grid-column:2 / 4; width:100%; }
+.names { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:4px; margin:12px 0; }
+small { font-size:16px; } .names span { background:var(--c); color:#000; padding:8px 4px; text-align:center; display:grid; }
+p { margin:12px 0; } ul { margin:0; padding:0; list-style:none; display:grid; gap:8px; } a { color:var(--accent); } a:hover { color:var(--text); }
+details { margin-top:16px; } summary { cursor:pointer; color:var(--accent); }
 .bad { color:var(--bad); } .good { color:var(--good); }
-progress { width:100%; height:8px; accent-color:var(--accent); margin-top:8px; }
+progress { display:block; appearance:none; width:100%; height:16px; border:0; background:var(--off); margin-top:16px; }
+progress::-webkit-progress-bar { background:var(--off); } progress::-webkit-progress-value { background:linear-gradient(90deg,#ff4d4d 0 12.5%,#ff8c1a 0 25%,#ffd21f 0 37.5%,#9be33a 0 50%,#2ed39a 0 62.5%,#22c3e6 0 75%,#4d8bff 0 87.5%,#a36bff 0); background-size:min(1168px,100vw - 32px) 100%; } progress::-moz-progress-bar { background:var(--accent); }
+footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-top:64px; } footer i { background:var(--c); }
+.c1{--c:#ff4d4d}.c2{--c:#ff8c1a}.c3{--c:#ffd21f}.c4{--c:#9be33a}.c5{--c:#2ed39a}.c6{--c:#22c3e6}.c7{--c:#4d8bff}.c8{--c:#a36bff}
 [hidden] { display:none !important; }
-@media (max-width:760px) { #pads { grid-template-columns:repeat(2,minmax(0,1fr)); } </style>
+@media (max-width:800px) { #pads { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .names { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (max-width:600px) { header .dim { display:none; } }
+</style>
 </head>
 <body>
-<main>
-<header><h1>FOMADRUMS KIT MAKER</h1><span class="ver">v@VERSION@</span><span class="dim">Turn a .zip of samples into a FomaDrums kit</span></header>
-
+<header><div class="wide"><h1>Kit Maker</h1><span class="ver">v@VERSION@</span><span class="dim">Turn a .zip of samples into a FomaDrums kit</span><a href="https://bjbuller.github.io/fomadrums/">FomaDrums</a></div></header>
+<main class="wide">
 <section id="drop">
-  <h2>1. Open your samples</h2>
+  <h2><span>Open your samples</span></h2>
   <div class="row">
     <label class="file">Open a .zip or sound files<input id="file" type="file" accept=".zip,audio/*,.wav,.mp3,.flac,.ogg,.m4a" multiple></label>
     <span class="dim">or drop them anywhere on this page</span>
@@ -62,18 +76,13 @@ progress { width:100%; height:8px; accent-color:var(--accent); margin-top:8px; }
   <details open>
     <summary>How to name the samples</summary>
     <p>The .zip's name becomes the kit's name (its first 7 letters or numbers, all the synth's screen has room for). Loose files work too. Each sample's file name starts with its drum:</p>
-    <table>
-      <tr><td>bd.wav</td><td>kick</td><td>cp.wav</td><td>clap</td></tr>
-      <tr><td>sd.wav</td><td>snare</td><td>lt.wav</td><td>tom</td></tr>
-      <tr><td>ch.wav</td><td>closed hat</td><td>rs.wav</td><td>rim</td></tr>
-      <tr><td>oh.wav</td><td>open hat</td><td>cy.wav</td><td>cymbal</td></tr>
-    </table>
+    <div class="names"><span class="c1">bd.wav <small>kick</small></span><span class="c2">sd.wav <small>snare</small></span><span class="c3">ch.wav <small>closed hat</small></span><span class="c4">oh.wav <small>open hat</small></span><span class="c5">cp.wav <small>clap</small></span><span class="c6">lt.wav <small>tom</small></span><span class="c7">rs.wav <small>rim</small></span><span class="c8">cy.wav <small>cymbal</small></span></div>
     <p>Add a name to show it on the synth: ch-shaker.wav is the closed hat, shown as SHAKER (first 6 letters). Words work too, such as kick.wav or Open Hat 2.wav. You don't need all eight. A file with any other name can be put on a drum by hand, and .mp3 files are fine.</p>
   </details>
 </section>
 
 <section id="kit" hidden>
-  <h2>2. Check the drums</h2>
+  <h2><span>Check the drums</span></h2>
   <div class="row">
     <button id="guess">Guess the rest</button>
     <label><input id="even" type="checkbox"> Make all drums equally loud</label>
@@ -83,7 +92,7 @@ progress { width:100%; height:8px; accent-color:var(--accent); margin-top:8px; }
 </section>
 
 <section id="out" hidden>
-  <h2>3. Send it to FomaDrums</h2>
+  <h2><span>Send it to FomaDrums</span></h2>
   <div class="row">
     <label>Kit name <input id="name" type="text" maxlength="7" size="8" value="KIT" autocomplete="off" spellcheck="false"></label>
     <label>Sound <select id="rate"><option value="32000">Clean, 32 kHz</option><option value="22050" selected>Normal, 22 kHz</option><option value="16000">Dark, 16 kHz</option><option value="11025">Gritty, 11 kHz</option></select></label>
@@ -95,13 +104,13 @@ progress { width:100%; height:8px; accent-color:var(--accent); margin-top:8px; }
     <button id="send" class="main" disabled>Send to FomaDrums</button>
     <button id="save">Save the kit as a file</button>
   </div>
-  <p class="dim" style="margin:10px 0 0">Save your song on the synth before you send. Sending a kit restarts FomaDrums, and an unsaved song is lost.</p>
+  <p class="dim" >Save your song on the synth before you send. Sending a kit restarts FomaDrums, and an unsaved song is lost.</p>
   <progress id="bar" max="1" value="0" hidden></progress>
   <p id="say" role="status"></p>
 </section>
 
 <section id="more">
-  <h2>Find sounds</h2>
+  <h2><span>Find sounds</span></h2>
   <p>Drum samples:</p>
   <ul>
     <li><a href="https://www.musicradar.com/news/tech/free-music-samples-royalty-free-loops-hits-and-multis-to-download-sampleradar" target="_blank" rel="noopener">SampleRadar</a>: MusicRadar's big library of free packs, many of them drum machines. Loops and single hits.</li>
@@ -120,6 +129,7 @@ progress { width:100%; height:8px; accent-color:var(--accent); margin-top:8px; }
   <p class="dim">Free to use in your music doesn't always mean free to pass on: SampleRadar and 99Sounds ask you not to share their files, so keep kits made from them to yourself.</p>
 </section>
 </main>
+<footer aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="c5"></i><i class="c6"></i><i class="c7"></i><i class="c8"></i></footer>
 <script type="module">
 @SCRIPT@
 </script>

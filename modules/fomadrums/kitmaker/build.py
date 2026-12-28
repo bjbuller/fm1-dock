@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
     js = re.sub(r"(?m)^export ", "", js)
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / f"fomadrums-kit-maker-v{VERSION}.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text((HERE / "page.html").read_text().replace("@VERSION@", VERSION).replace("@SCRIPT@", js.replace("</script", "<\\/script")))
+    out.write_text((HERE / "page.html").read_text().replace("@VERSION@", VERSION).replace("@FONTS@", (HERE / "fonts.css").read_text()).replace("@SCRIPT@", js.replace("</script", "<\\/script")))
     print(out, out.stat().st_size, "B")
 
 
