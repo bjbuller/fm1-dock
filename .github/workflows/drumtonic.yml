@@ -1,4 +1,4 @@
-# DRUMTONIC, an unreleased test build (modules/drumtonic/CHANGES.md): not in a pull request before its author has answered
+# DRUMTONIC: test build, for the fork only
 name: drumtonic
 on:
   push:

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* DRUMTONIC: Federico Ciapi's (fc79) Drumtonic, a drum machine of 10 synthesized channels with a 64-step sequencer
  * (github.com/fc79/drumtonic, GPL-3.0-only), as a fm1-dock module: his FM-1 app (drumtonic/, copied and changed by
- * take.py: what and why is listed there and in CHANGES.md) on fm1-dock's host (dt_platform.h, dt_store.h, dt_app.h),
- * with the SMK-37's pads, faders and extra buttons (dt_smk.h). An unofficial port: not his release. */
+ * take.py: what and why is listed there and in README.md) on fm1-dock's host (dt_platform.h, dt_store.h, dt_app.h),
+ * with the SMK-37's pads, faders and extra buttons (dt_smk.h). A port by others: not his release. */
 #include "drumtonic/drumtonic.c"
 
 static void render(int32_t *out, uint32_t n) { if (n == 256u) app_audio(out, n); }
@@ -34,7 +34,7 @@ static int init(const hb_host_t *h)
     dt_smk = HB_HOST_HAS(h, board) && h->board == HB_BOARD_SMK37;
     dt_c1 = HB_HOST_HAS(h, c1_wait) && h->c1_run && h->c1_wait;
     app_init();
-    H->log("drumtonic: fc79's Drumtonic, unofficial dock port");
+    H->log("drumtonic: fc79's Drumtonic, dock port");
     return 0;
 }
 

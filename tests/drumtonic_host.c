@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* modules/drumtonic on this computer: a fake fm1-dock host (hb_host_t) that runs the module as the dock does (init,
  * ui events, draw passes, render blocks), from a script; out come the screen at the times SHOT asks (PPM), the sound
- * (WAV) and the pad lights. tests/drumtonic_check.sh builds and runs it.
+ * (WAV) and the pad lights. tests/drumtonic_check.py builds and runs it.
  *
  *   drumtonic_host OUT [fm1|smk|rgb] < script      (rgb: an SMK-37 whose host has HB_PAD_RGB)
  *

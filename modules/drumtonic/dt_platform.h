@@ -9,7 +9,7 @@
 
 #define BOARD_SMK37 0                           /* (Drumtonic's FM-1 app runs on both boards here; dt_smk, below) */
 #ifndef APP_VER
-#define APP_VER "TEST 1"                         /* (SETTINGS: this port's, not a Drumtonic version) */
+#define APP_VER "DOCK 1"                         /* (SETTINGS: this port's, not a Drumtonic version) */
 #endif
 static uint8_t dt_smk;                          /* 1: on an SMK-37 (init(), from the host's board) */
 #define NM(fm1, smk) (dt_smk ? (smk) : (fm1))   /* a control's name as printed on the board */
