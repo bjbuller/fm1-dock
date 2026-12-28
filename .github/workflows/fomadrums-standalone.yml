@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# FOMADRUMS as a firmware of its own for the three devices (personal/fomadrums-standalone), built by zvenson/fm1-build.
+name: fomadrums-standalone
+on:
+  push:
+    paths: ["personal/fomadrums-standalone/**", ".github/workflows/fomadrums-standalone.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: sh personal/fomadrums-standalone/build.sh
+      packages: build/fomadrums-*.fwsc
