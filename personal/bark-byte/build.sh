@@ -8,7 +8,7 @@
 set -e
 BARK_REPO=https://github.com/areichow/bark-ep
 BARK_REV=2368164be1a6cc22e1b6762af070071bc7463018
-VER=0.1.0                       # Bark Byte's version: the file name bark-byte-vX.Y.Z.dock
+VER=0.1.4                       # build number N in bark-byte-v0.1.N.dock (1 slim, 2 Bite, 3 controls, 4 Byte)
 ROOM=249856                     # 244 KiB: what is left of the SMK-37's 288 KiB Area 1 beside BLUETOOTH (44 KiB)
 W=build/bark-src
 rm -rf "$W"; mkdir -p build/modules build/bark
