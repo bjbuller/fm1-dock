@@ -72,6 +72,13 @@ away, a track on a drum kit plays the 909 and a track on a break is silent; both
     fomakit.py KIT.txt kit.bin                          # one kit, from .wav files (its own help says how)
     tools/hbmod.py --pack FOMAKIT3 kit.bin              # build/modules/fomakit3.dock
 
+Or in the browser, with no tools: `chop/build.py` makes one page (`build/fomadrums-chop-vN.html`, opened as a file in
+Chrome or Edge) that loads or records a sound, slices it, puts slices on the eight drums, and sends the kit over USB or
+saves its `.dock`. It also takes samples cut already, as a **.zip**: its name is the kit's (the first 7 letters or
+numbers), and each file's name starts with its drum, then, if you like, what the screen calls it (6): `bd.wav` `sd.wav`
+`ch-shaker.wav` `oh.wav` `cp.wav` `lt.wav` `rs.wav` `cy.wav`. Words work as well (`Kick.wav`, `Open Hat 2.wav`), and a
+drum may be missing. A second sample for a drum, or a name with no drum in it, waits to be put on a pad by hand.
+
 A kit is either a **drum kit** (each sample on a voice, so a track keeps its steps from an 808 to it), or **one sample
 a key**, up to 27: `slice 16 break.wav` cuts a break that way. A drum kit is the one to make: a hit a track, on
 the voices the tracks start with, BD SD CH OH CP LT RS CY, so it plays every pattern as an 808 does. With one of
