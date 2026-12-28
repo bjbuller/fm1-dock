@@ -38,6 +38,7 @@ body.over #drop { border-color:var(--accent); }
 .pad .set label { display:grid; grid-template-columns:52px minmax(0,1fr) 44px; gap:6px; }
 .pad .set select { width:100%; min-height:34px; padding:4px 8px; }
 .pad .set input[type=range] { width:100%; }
+#more p { margin:10px 0 0; } #more ul { margin:6px 0 0; padding-left:20px; } a { color:var(--accent); }
 details { margin-top:12px; } summary { cursor:pointer; color:var(--accent); }
 details p { margin:8px 0; } td { padding:2px 14px 2px 0; } td:nth-child(even) { color:var(--dim); padding-right:32px; }
 .pad .set input[type=text] { grid-column:2 / 4; min-height:32px; padding:2px 8px; width:100%; }
@@ -97,6 +98,26 @@ progress { width:100%; height:8px; accent-color:var(--accent); margin-top:8px; }
   <p class="dim" style="margin:10px 0 0">Save your song on the synth before you send. Sending a kit restarts FomaDrums, and an unsaved song is lost.</p>
   <progress id="bar" max="1" value="0" hidden></progress>
   <p id="say" role="status"></p>
+</section>
+
+<section id="more">
+  <h2>Find sounds</h2>
+  <p>Drum samples:</p>
+  <ul>
+    <li><a href="https://www.musicradar.com/news/tech/free-music-samples-royalty-free-loops-hits-and-multis-to-download-sampleradar" target="_blank" rel="noopener">SampleRadar</a>: MusicRadar's big library of free packs, many of them drum machines. Loops and single hits.</li>
+    <li><a href="https://99sounds.org/drum-samples/" target="_blank" rel="noopener">99Sounds</a>: two packs with 209 single drum hits.</li>
+    <li><a href="https://legowelt.org/samples" target="_blank" rel="noopener">Legowelt</a>: drum machine and old sampler sounds, made by the artist. Look for Drum Wizardry and Drumnibus.</li>
+    <li><a href="https://samplesfrommars.com/products/free-808-from-mars" target="_blank" rel="noopener">Free 808 From Mars</a>: a small 808 kit. It asks for your name and email.</li>
+    <li><a href="https://freesound.org/" target="_blank" rel="noopener">Freesound</a>: single sounds of every kind, with a free account. Each sound has its own licence, so check it.</li>
+    <li><a href="https://samples.landr.com/" target="_blank" rel="noopener">LANDR Samples</a>: a paid subscription, with some free drum packs.</li>
+  </ul>
+  <p>To cut a loop into slices first:</p>
+  <ul>
+    <li><a href="https://rysupaudio.com/pages/sample-slicer" target="_blank" rel="noopener">Rys Up Audio's sample slicer</a>: in the browser, no signup. Cuts 4, 8 or 16 slices into one .zip.</li>
+    <li><a href="https://thurberstudios.github.io/slicer.html" target="_blank" rel="noopener">Thurber Studios' slicer</a>: in the browser. Cuts at the hits, lets you drag the cuts, and saves a .zip.</li>
+    <li><a href="https://manual.audacityteam.org/man/export_multiple.html" target="_blank" rel="noopener">Audacity</a>: a free desktop editor. Label each slice bd, sd and so on, and it names the files for you.</li>
+  </ul>
+  <p class="dim">Free to use in your music doesn't always mean free to pass on: SampleRadar and 99Sounds ask you not to share their files, so keep kits made from them to yourself.</p>
 </section>
 </main>
 <script type="module">
