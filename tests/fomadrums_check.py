@@ -492,7 +492,7 @@ def pops():
 
 
 def linked():
-    """MIDI clock with SYNC on AUTO: the one started here leads, else it follows; with another copy, either way round"""
+    """MIDI clock: led by INT + CLOCK ON; AUTO, the default, follows one coming in, its tempo changes too, and sends none"""
     log = OUT / "fomadrums-midi.txt"
     env = __import__("os").environ
 
@@ -504,25 +504,38 @@ def linked():
         out = [(int(p[0]), int(p[1], 16)) for p in (ln.split() for ln in (log.read_text() if log.exists() else "").splitlines())]
         return [m for m in out if m[1] >= 0xF8], x
 
+    def hits(x, t0, t1):                           # the kick's onsets, ms: loud again after it has decayed (the rest are muted)
+        out, armed, w = [], False, 441
+        for i in range(int(t0 * 44.1), int(t1 * 44.1) - w, w):
+            p = max(abs(v) for v in x[i:i + w])
+            if armed and p > 12000:
+                out.append(i / 44.1)
+            armed = p < 7000 and max(abs(v) for v in x[max(0, i - 3 * w):i + w]) < 7000 or armed and p <= 12000
+        return out
+
     play = lambda t: f"T {t}\nB 12\nT {t + 40}\nb 12\n"
     clock = lambda t0, t1, bpm: [(t0 + i * 2500 / bpm, "M 0xF8 0 0\n") for i in range(int((t1 - t0) * bpm / 2500))]
     script = lambda ev: "".join(f"T {int(t)}\n{m}" for t, m in sorted(ev, key=lambda e: e[0]))
-    lead, x = go("lead", play(500) + play(4500) + "T 5000\n")
-    ticks = [t for t, m in lead if m == 0xF8]
+    # GLOBAL's MIDI tab, SYNC to INT; SETUP's CLOCK on
+    lead_set = "T 50\nB 7\nb 7\nT 100\nB 7\nb 7\nT 150\nE 2 1\nT 200\nB 7\nb 7\nT 250\nE 2 2\nT 300\n"
+    lead, x = go("lead", lead_set + play(500) + play(4500) + "T 5000\n")
+    ticks = [t for t, m in lead if m == 0xF8 and 500 <= t < 4550]
     gaps = [b - a for a, b in zip(ticks, ticks[1:])]
-    check("clock out", [m for t, m in lead if m != 0xF8] == [0xFA, 0xFC] and lead[0][1] == 0xFA and 190 <= len(ticks) <= 194 and max(gaps) <= 30,
-          f"PLAY for 4 s at 120: start, {len(ticks)} ticks {min(gaps)}..{max(gaps)} ms apart (passes 10 ms apart here), stop")
-    # another FOMADRUMS: what the first sent, in
-    _, y = go("follow", script([(t, f"M {m} 0 0\n") for t, m in lead]) + "T 5000\n")
-    check("clock in", peak(y, .6, 4.4) > .8 * peak(x, .6, 4.4) and peak(y, 4.8, 5.0) < 3000 and peak(x, .6, 4.4) > 2000, f"a second one plays with it, peak {peak(y, .6, 4.4)} to {peak(x, .6, 4.4)}, and stops with it")
-    out, z = go("follow90", script(clock(200, 4500, 90) + [(1000, "M 0xFA 0 0\n"), (4000, "M 0xFC 0 0\n")]) + "T 5000\n")
-    check("follower silent", not out and peak(z, 1.1, 3.9) > 2000 and peak(z, 0, .9) < 50 and peak(z, 4.8, 5) < 3000, f"90 BPM in, start and stop: it plays then, sends {len(out)}")
-    # the cable out while it follows: it stops by itself within 1.2 s. Started here while it plays the other's clock: not sent
-    out, z = go("unplugged", script(clock(200, 3000, 120)) .replace("T 1012", "M 0xFA 0 0\nT 1012", 1) + "T 6000\n")
+    check("clock out", [m for t, m in lead if m != 0xF8] == [0xFA, 0xFC] and 190 <= len(ticks) <= 196 and max(gaps) <= 30,
+          f"INT, CLOCK ON, PLAY for 4 s at 120: start, {len(ticks)} ticks {min(gaps)}..{max(gaps)} ms apart (passes 10 ms apart here), stop")
+    out, y = go("follow", script([(t, f"M {m} 0 0\n") for t, m in lead]) + "T 5000\n")
+    check("clock in", not out and peak(y, .6, 4.4) > .8 * peak(x, .6, 4.4) > 1600 and peak(y, 4.8, 5.0) < 3000, f"another one plays with it, stops with it, sends {len(out)}")
+    # the cable out while it follows: it stops by itself
+    out, z = go("unplugged", script(clock(200, 3000, 120) + [(1000, "M 0xFA 0 0\n")]) + "T 6000\n")
     check("clock gone", not out and peak(z, 1.1, 2.9) > 2000 and peak(z, 5, 6) < 200, "it stops")
-    # leading, another clock coming in changes nothing
-    out, z = go("both", script([(500, "B 12\n"), (540, "b 12\n")] + clock(1000, 4000, 90)) + "T 4500\nB 12\nT 4540\nb 12\nT 5000\n")
-    check("leader leads", 190 <= len([1 for t, m in out if m == 0xF8]) <= 194, f"at its own 120 with a 90 BPM clock coming in: {len(out) - 2} ticks")
+    # alone it plays at its own 120; a clock at 90 that starts takes over, then goes up to 150: the steps with it
+    solo = [(500, "B 12\n"), (540, "b 12\n")]
+    ev = solo + [(3000, "M 0xFA 0 0\n")] + clock(3001, 8334, 90) + clock(8334, 12334, 150) + [(12334, "M 0xFC 0 0\n")]
+    out, z = go("takeover", "T 50\n" + "".join(f"M {0xB0 + t} 9 127\n" for t in range(1, 8)) + script(ev) + "T 13500\n")
+    got = [hits(z, a, b) for a, b in ((600, 2950), (3000, 8300), (8400, 12300))]
+    per = [sum(b - a for a, b in zip(h, h[1:])) / max(1, len(h) - 1) for h in got]
+    check("tempo followed", not out and all(abs(p - 60000 / bpm) < 12 for p, bpm in zip(per, (120, 90, 150))) and peak(z, 13.2, 13.5) < 3000,
+          f"the kick every {per[0]:.0f} ms at its own 120, {per[1]:.0f} at the clock's 90, {per[2]:.0f} at its 150; stops with it")
 
 
 def main():

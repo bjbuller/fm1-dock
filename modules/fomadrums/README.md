@@ -26,11 +26,11 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   turning back brings back what there was. (MORE's VOICE is only what new steps get.) The button again: PLAY and MORE.
 * **Tabs:** a page's own button pressed again is its next tab (SOUND, FX, GLOBAL), as HOME goes through SCOPE, MIX and
   MIDI IN. SEL, or the SMK-37's KNOB BANK, does it too, and turns PATTERN's three pages of knobs.
-* **Playing along with others** (GLOBAL, the MIDI tab): SYNC is AUTO, so the machine whose PLAY is pressed first leads.
-  Started here, FOMADRUMS sends MIDI clock, start and stop while it plays; when another machine's clock comes in it takes
-  that tempo and starts and stops with it. No clock for a second (a cable out): it stops. It goes over USB, the SMK-37's
-  MIDI jack and Bluetooth (the BLUETOOTH add-on) alike. EXT only follows, INT keeps its own tempo; with those SETUP's
-  CLOCK says if the clock goes out.
+* **Playing along with others** (GLOBAL, the MIDI tab): SYNC is AUTO, so FOMADRUMS follows. When another machine sends
+  MIDI clock it takes that tempo, changes along with it, and starts and stops with it, also when it was playing by itself.
+  With no clock it plays at its own tempo; when the clock it plays to is gone for a second (a cable out) it stops. It
+  comes over USB, the MIDI jack or Bluetooth (the BLUETOOTH add-on). AUTO sends no clock. To have FOMADRUMS lead: SYNC INT
+  and SETUP's CLOCK ON. EXT plays only with a clock.
 * **Two songs:** on SONG, SEL (the SMK-37's KNOB BANK too) goes to the other song: its own patterns, sounds, kits,
   effects, tempo and parts. Playing, it comes when the pattern playing ends, from its top, and SEL again before that
   calls it off. THEME and the MIDI settings stay as they are. Both are kept while the dock is on; SAVE writes the one in

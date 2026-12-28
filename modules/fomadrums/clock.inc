@@ -28,7 +28,7 @@ static int ck_n;
 static uint32_t ck_next_q8;                      /* its own tempo: frames to the next tick, Q8 */
 static uint32_t ck_t, ck_frames, ck_last, ck_q4; /* followed: the last block's time; a tick's length (frames, Q4) */
 static volatile uint8_t ck_on;                   /* followed ticks are coming */
-static uint8_t ck_lead;                          /* AUTO: started here, with no clock coming in */
+static uint8_t ck_lead;                          /* AUTO: plays by its own tempo, no clock coming in */
 static uint8_t ck_go;                            /* started, by either */
 static uint8_t ck_was = SYNC_INT;                /* the setting at the last block */
 
@@ -51,7 +51,7 @@ static void ck_add(uint32_t at, int what) {
     ck_ev[ck_n].what = (uint8_t)what;
     ck_n++;
   }
-  if (ck_from == SYNC_AUTO ? ck_lead : ck_out) {
+  if (ck_out && ck_from != SYNC_AUTO) {
     midi_clock_out(ST[what], at);
   }
 }
@@ -73,7 +73,7 @@ static void clock_block(uint32_t n, uint32_t t) {
   uint32_t r = ck_r, from = ck_from, req = ck_req;
   ck_n = 0;
   ck_req = 0;
-  if (from != ck_was) { /* set to AUTO while it plays: it goes on, leading if nothing comes in */
+  if (from != ck_was) { /* set to AUTO while it plays: it goes on, by its own tempo if nothing comes in */
     ck_lead = from == SYNC_AUTO && ck_go && !ck_on;
     ck_was = (uint8_t)from;
   }
@@ -87,6 +87,9 @@ static void clock_block(uint32_t n, uint32_t t) {
     } else {
       ck_next_q8 = 0; /* (its own tempo: a tick on the start) */
     }
+  }
+  for (uint32_t i = r; ck_lead && i != ck_w; i++) { /* a clock comes in while it plays by itself: it takes over */
+    ck_lead = ck_q[i % CK_Q].st == 0xFC;
   }
   if (from == SYNC_EXT || (from == SYNC_AUTO && !ck_lead)) {
     while (r != ck_w) {

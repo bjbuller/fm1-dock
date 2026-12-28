@@ -670,8 +670,8 @@ static void track_title(int t, char *out, int label) { /* "3 909 CH"; label: the
   append(out, i, voice_name(machine_of(t), song.track[t].voice));
 }
 
-/* the MIDI clock (fm1.h): SYNC AUTO, the one started first leads; EXT the clock coming in, INT the song's tempo, and
- * CLOCK sends those */
+/* the MIDI clock (fm1.h): SYNC AUTO follows a clock when one comes in; EXT only that, INT the song's tempo, and
+ * CLOCK sends those two */
 static void clock_setup(void) {
   clock_follow(song.sync);
   clock_send(song.clock);
