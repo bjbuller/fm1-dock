@@ -362,6 +362,21 @@ def songs():
     banks.unlink(missing_ok=True)
     run("edit", "smk", build + press(800, 1) + "E 3 6\nT 850\nE 4 3\nT 900\nE 2 1\nT 950\n" + press(1000, 0) + press(1100, 9) + "T 2000\n", None, banks)
     check("song edited", parts_of(banks)[0] == [(1, 2), (7, 4), (2, 1)], f"OCT+ a part (PATTERN, TIMES set), OCT- one out: {parts_of(banks)[0]}")
+    # an FM-1 has no < >: LFO is >, a whole kit on
+    banks.unlink(missing_ok=True)
+    run("kitfm1", "fm1", press(100, 5) + press(200, 5) + press(300, 9) + "T 1200\nSHOT x\n", None, banks)
+    got = [song_of(banks)[12 + 16 * t] for t in range(8)]
+    check("kits on the FM-1", got == [1] * 8, f"LFO twice: machines {got}")
+    # the keys, on an FM-1 (F, G, A ... the 16 white ones are the patterns): 1 1 3 2 added, a black key starts it and goes on
+    key = lambda t, k: f"T {t}\nK {k} 100\nT {t + 40}\nk {k}\n"
+    banks.unlink(missing_ok=True)
+    s = page + key(300, 0) + key(400, 0) + key(500, 4) + key(600, 2) + press(700, 9)
+    run("keys", "fm1", s + "T 1700\nE 2 -9\nT 1750\nSHOT x\n" + key(1800, 1) + "T 2500\nSHOT y\n" + key(2600, 3) + "T 3200\nSHOT z\n", None, banks)
+    check("keys add", parts_of(banks)[0] == [(1, 2), (3, 1), (2, 1)], f"the FM-1's white keys: {parts_of(banks)[0]}")
+    banks.unlink(missing_ok=True)
+    s = page + key(300, 0) + key(400, 0) + key(500, 4) + key(600, 2) + "T 700\nE 2 -9\nT 750\n" + press(800, 13) + key(1000, 1)
+    run("keysrec", "fm1", s + key(1500, 3) + key(2500, 7) + press(4500, 12) + press(6000, 9) + "T 7000\n", None, banks)
+    check("keys play", parts_of(banks)[0] == [(1, 1), (3, 1), (5, 2)], f"a black key starts, a black key goes on, a white key launches: {parts_of(banks)[0]}")
     # from another page the pedal is still the song's while it plays: the drums are there to play, and REC isn't touched
     banks.unlink(missing_ok=True)
     got, _ = bars(hold + play + press(1200, 6) + pedal(1500) + press(2900, 11) + press(3000, 11), 4)

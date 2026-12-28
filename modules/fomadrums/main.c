@@ -1141,14 +1141,50 @@ static void draw_global(void) {
   draw_cpu();
 }
 
+static int8_t white_of[KEY_COUNT], black_of[KEY_COUNT];
+
 /* ---- SONG: what plays now and next, and the parts. Each pattern has a color of its own, on the pads too */
 static const uint16_t PAT_COLOR[PATTERNS] = {
     RGB(255, 48, 40), RGB(255, 128, 0), RGB(255, 208, 0), RGB(168, 240, 0), RGB(40, 224, 40), RGB(0, 232, 136), RGB(0, 224, 224), RGB(0, 152, 255),
     RGB(56, 80, 255), RGB(136, 64, 255), RGB(208, 48, 255), RGB(255, 40, 184), RGB(255, 112, 128), RGB(255, 176, 112), RGB(176, 208, 255), RGB(255, 255, 255)};
-#define ROWS 7
+#define ROWS (board_smk ? 7 : 4) /* (the FM-1 has the keys under them) */
 static void pat_name(char *s, int p) {
   s[0] = 'P';
   format_int(s + 1, p + 1);
+}
+/* the FM-1's keys as SONG has them: a white key a pattern, in its color (dim: not in the song; a frame: no steps); the
+ * one playing whole, the one asked for marked. The black keys go on to the next part */
+static void draw_song_keys(void) {
+  int live = playing && song_on, now = live ? shown() : song.part[row].pat ? song.part[row].pat - 1 : shown(), want = live ? song_want : 0;
+  char s[8];
+  for (int i = 0; i < PATTERNS; i++) {
+    int x = i * 15, in = 0, on = i == now || want == i + 1;
+    for (int k = 0; k < PARTS && song.part[k].pat; k++) {
+      in |= song.part[k].pat == i + 1;
+    }
+    uint16_t c = PAT_COLOR[i];
+    rect(x, 136, 14, 46, on || in ? c : pattern_used(i) ? dimmed(c, 0) : th->off);
+    if (!on && !in) {
+      rect(x + 1, 137, 12, 44, th->panel);
+    } else if (!on) {
+      rect(x + 1, 137, 12, 28, th->panel);
+    }
+    format_int(s, i + 1);
+    if (i < 9) {
+      text_center(x, 14, 165, s, on || in ? th->bg : pattern_used(i) ? c : th->dim, FONT_SMALL);
+    } else { /* (two digits are wider than a key: one above the other) */
+      s[1] = 0;
+      text_center(x, 14, 154, s, on ? th->bg : in || pattern_used(i) ? c : th->dim, FONT_SMALL);
+      format_int(s, (i + 1) % 10);
+      text_center(x, 14, 166, s, on || in ? th->bg : pattern_used(i) ? c : th->dim, FONT_SMALL);
+    }
+  }
+  for (int k = 0; k < KEY_COUNT; k++) {
+    if (black_of[k] >= 0) { /* (it is right of the white key before it) */
+      rect(white_of[k - 1] * 15 + 10, 134, 9, 20, th->bg);
+      rect(white_of[k - 1] * 15 + 11, 134, 7, 18, want == SONG_NEXT ? th->accent : th->dim);
+    }
+  }
 }
 static void draw_song(void) {
   char s[16];
@@ -1176,7 +1212,7 @@ static void draw_song(void) {
         put_int(s, &i, p + 1);
       }
     } else {
-      put(s, &i, song_away ? "PEDAL GOES ON" : !times || song_free ? "UNTIL THE PEDAL" : "");
+      put(s, &i, song_away ? (board_smk ? "PEDAL GOES ON" : "BLACK KEY GOES ON") : !times || song_free ? (board_smk ? "UNTIL THE PEDAL" : "UNTIL A BLACK KEY") : board_smk ? "" : "BLACK KEY = NEXT");
     }
     s[i] = 0;
     text(74, 45, s, want || last ? th->accent : th->dim, FONT_SMALL);
@@ -1185,7 +1221,7 @@ static void draw_song(void) {
     put(s, &i, n == 1 ? " PART" : " PARTS");
     s[i] = 0;
     text(74, 28, s, th->text, FONT_SMALL);
-    text(74, 45, song_rec ? "PLAY RECORDS IT" : n ? "PLAY STARTS HERE" : "TAP PADS TO ADD", song_rec ? RGB(255, 60, 60) : th->dim, FONT_SMALL);
+    text(74, 45, song_rec ? "PLAY RECORDS IT" : n ? "PLAY STARTS HERE" : board_smk ? "TAP PADS TO ADD" : "WHITE KEYS ADD", song_rec ? RGB(255, 60, 60) : th->dim, FONT_SMALL);
   }
   int top = row < ROWS - 2 || n <= ROWS ? 0 : row > n - 3 ? n - ROWS : row - ROWS + 3;
   for (int k = 0; k < ROWS && top + k < n; k++) {
@@ -1204,6 +1240,9 @@ static void draw_song(void) {
     for (int q = 0; q < song.part[r].times && q < 16; q++) { /* a mark a time, lit as they go by */
       rect(122 + q * 7, y + 4, 5, 8, on && q < song_time ? PAT_COLOR[p] : th->off);
     }
+  }
+  if (!board_smk) {
+    draw_song_keys();
   }
 }
 
@@ -1395,7 +1434,6 @@ static void turn(int id, int e) {
 }
 
 /* ---- the keys: on PATTERN and MIX, white keys are steps / mutes and black keys tracks; else they play */
-static int8_t white_of[KEY_COUNT], black_of[KEY_COUNT];
 
 static void put_hit(pattern_t *p, int t, int s, int v, int vel, int add) { /* a hit on a step; add: beside what it has */
   if (!(p->flag[t][s] & STEP_ON) || !add) {
@@ -1656,6 +1694,24 @@ static void song_pad(int p) { /* playing: that pattern next. Stopped: it is adde
     row_to(song_parts() > 1 ? row + 1 : 0);
   }
   song_show();
+}
+
+static void set_playing(int on);
+static void song_go(void) { /* the pedal, or a black key: the next part, or, stopped, the song from the part chosen */
+  if (playing) {
+    song_ask(SONG_NEXT);
+  } else {
+    set_playing(1);
+  }
+}
+static void keys_song(void) { /* the white keys are the 16 patterns, as the pads are */
+  for (int k = 0; k < KEY_COUNT; k++) {
+    if (key_pressed(k) && white_of[k] >= 0) {
+      song_pad(white_of[k]);
+    } else if (key_pressed(k)) {
+      song_go();
+    }
+  }
 }
 
 /* REC on SONG: each pattern as it goes by, and how often. When it stops they are the song (the one before is kept
@@ -2028,10 +2084,8 @@ static int pedals_in(int cc, int val) { /* 1: it was one's, or the mod wheel's *
     if (down != (val >= 64)) {
       static int recs;
       down = val >= 64;
-      if (down && playing && (song_on || page == PG_SONG)) { /* the song: on to the next part */
-        song_ask(SONG_NEXT);
-      } else if (down && page == PG_SONG) {
-        set_playing(1);
+      if (down && ((playing && song_on) || page == PG_SONG)) { /* the song: on to the next part */
+        song_go();
       } else if (down) {
         set_rec(recs = 1);
       } else if (recs) {
@@ -2369,7 +2423,13 @@ static void leds(void) {
   uint32_t held = keys();
   for (int k = 0; k < KEY_COUNT; k++) {
     int w = white_of[k], b = black_of[k], on;
-    if (keys_edit()) {
+    if (page == PG_SONG) { /* in the song or with steps lit, the one playing or asked for blinking */
+      int live = playing && song_on, want = live ? song_want : 0;
+      on = w < 0 ? want == SONG_NEXT && (now >> 7 & 1)
+           : (playing && w == shown()) ? (int)(now >> 8 & 1)
+           : want == w + 1 ? (int)(now >> 6 & 1)
+                           : pattern_used(w);
+    } else if (keys_edit()) {
       on = b >= 0           ? b == track
            : page == PG_MIX ? (w < TRACKS && !(song.mute >> w & 1))
                             : w < song.length && ((steps >> w & 1) ^ (w == play_step));
@@ -2544,6 +2604,9 @@ void loop(void) {
     fbank = (fbank + 1) % FBANKS;
     toast(BANK[fbank]);
   }
+  if (!board_smk && button_pressed(BTN_LFO)) { /* (an FM-1 has no < >: LFO is >) */
+    pick_kit(1);
+  }
   if (button_pressed(BTN_LEFT) != button_pressed(BTN_RIGHT)) {
     int d = button_pressed(BTN_RIGHT) ? 1 : -1, one = pad_track();
     if (one >= 0) {
@@ -2594,6 +2657,8 @@ void loop(void) {
   /* the keys and MIDI */
   if (page == PG_PATTERN && !rec) {
     keys_pattern();
+  } else if (page == PG_SONG) {
+    keys_song();
   } else if (page == PG_MIX) {
     keys_mix();
   } else {
