@@ -17,6 +17,7 @@ header .wide { display:flex; flex-wrap:wrap; align-items:center; gap:0 24px; pad
 h1, h2 { font:32px/32px "Foma Big",ui-monospace,Menlo,Consolas,monospace; margin:0; text-transform:uppercase; color:#000; }
 h1 { background:var(--accent); padding:16px; }
 header a { margin-left:auto; padding:8px 0 8px 16px; text-transform:uppercase; text-decoration:none; }
+#pitch { padding-top:20px; } #pitch p:first-child { font:32px/36px "Foma Big",monospace; text-transform:uppercase; }
 section { margin-top:32px; }
 section > h2 { padding:8px 16px; }
 #drop { --c:#ff4d4d; } #kit { --c:#ffd21f; } #out { --c:#2ed39a; } #more { --c:#4d8bff; }
@@ -60,12 +61,12 @@ footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-
 .c1{--c:#ff4d4d}.c2{--c:#ff8c1a}.c3{--c:#ffd21f}.c4{--c:#9be33a}.c5{--c:#2ed39a}.c6{--c:#22c3e6}.c7{--c:#4d8bff}.c8{--c:#a36bff}
 [hidden] { display:none !important; }
 @media (max-width:800px) { #pads { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .names { grid-template-columns:repeat(4,minmax(0,1fr)); } }
-@media (max-width:600px) { header .dim { display:none; } }
 </style>
 </head>
 <body>
-<header><div class="wide"><h1>Kit Maker</h1><span class="ver">v@VERSION@</span><span class="dim">Turn a .zip of samples into a FomaDrums kit</span><a href="https://bjbuller.github.io/fomadrums/">FomaDrums</a></div></header>
+<header><div class="wide"><h1>Kit Maker</h1><span class="ver">v@VERSION@</span><a href="https://bjbuller.github.io/fomadrums/">FomaDrums</a></div></header>
 <main class="wide">
+<div id="pitch"><p>Your drums. In FomaDrums.</p><p class="dim">Drop in your samples, hear them on the pads, and send the kit to your synth. It plays every pattern you already have.</p></div>
 <section id="drop">
   <h2><span>Open your samples</span></h2>
   <div class="row">
