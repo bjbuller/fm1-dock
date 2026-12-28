@@ -125,8 +125,8 @@ int clock_events(const clock_event_t **ev);
 uint32_t clock_bpm(void);
 
 /* ---- the song, in the dock's flash banks (saving stalls the sound ~100 ms a bank: only when stopped) */
-int settings_load(void *p, uint32_t n); /* 0: loaded */
-int settings_save(const void *p, uint32_t n);
+int settings_load(int slot, void *p, uint32_t n); /* 0: loaded */
+int settings_save(int slot, const void *p, uint32_t n); /* 0: saved; -2: the dock has no banks left for it (nothing written) */
 
 /* ---- a data pack (fm1-dock's): its bytes, read in place; 0 when it is not in the dock */
 const uint8_t *pack_data(const char *name, uint32_t *n);

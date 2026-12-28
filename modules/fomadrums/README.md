@@ -23,8 +23,13 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   bounce (a second strike within 35 ms, or a much softer one within 80) isn't taken.
 * **Tabs:** a page's own button pressed again is its next tab (SOUND, FX, GLOBAL), as HOME goes through SCOPE, MIX and
   MIDI IN. SEL, or the SMK-37's KNOB BANK, does it too, and turns PATTERN's three pages of knobs.
-* **Songs in a file:** SAVE keeps one song in the dock: the patterns, the sounds, the kits' choice and the SONG page. The
-  dock's page (Presets) and `tools/dock.py bank-get FOMADRUMS -o song.hbk` / `bank-put` put it in a file and back.
+* **Two songs:** on SONG, SEL (the SMK-37's KNOB BANK too) goes to the other song: its own patterns, sounds, kits,
+  effects, tempo and parts. Playing, it comes when the pattern playing ends, from its top, and SEL again before that
+  calls it off. THEME and the MIDI settings stay as they are. Both are kept while the dock is on; SAVE writes the one in
+  use, and the other if it was changed too, and the one saved last opens at power-on. Each takes two of the dock's nine
+  banks, which all the synths share: DOCK IS FULL when there are none left for it.
+* **Songs in a file:** the dock's page (Presets) and `tools/dock.py bank-get FOMADRUMS -o songs.hbk` / `bank-put` put
+  what is saved, both songs together, in a file and back. A file put back takes the place of both.
 * **Song** (SEQ again on PATTERN): up to 64 parts, each a pattern and how many times it plays: 1 to 99, or HOLD, until
   the player goes on. PLAY there plays the song from the part chosen; at its END it starts over or stops. The knobs are
   PART, PATTERN, TIMES and END; OCT+ adds a part, OCT- takes one out, ENV (CHORD) clears them. PLAY on any other page

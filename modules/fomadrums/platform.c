@@ -10,7 +10,7 @@
  *                 a host before that HB_LED_PAD's three states
  *   MIDI          in: a queue for loop(); clock and transport to clock.inc, in the audio interrupt (HB_F_MIDI_RT).
  *                 Out: a queue too, sent from the main loop (audio() queues what it sends)
- *   the song      the module's flash banks 1 and 2 (song_t is ~10 KiB); SAVE only when stopped
+ *   the song      the module's flash banks: song 1 in 1 and 2, song 2 in 3 and 4 (song_t is ~14 KiB); SAVE only when stopped
  *   the kits      the data packs FOMAKIT, FOMAKIT2 .. FOMAKIT8 (fomakit.py), found by name
  *
  * The app (main.c) runs from draw(): setup() once in init(), then loop() every time the host draws. */
@@ -353,12 +353,14 @@ static void midi_flush(void)
 static uint32_t frames_out;                        /* frames rendered so far: the clock's time */
 static void clock_in_rt(uint32_t st) { clock_in(st, 1, frames_out); }
 
-/* ---- the song: banks 1 and 2 of the module's flash (fm1-dock's bank_save_n), up to HB_BANK_MAX bytes each. One saved
+/* ---- the songs: two banks each of the module's flash (fm1-dock's bank_save_n), up to HB_BANK_MAX bytes a bank: 1 and
+ * 2, 3 and 4. One saved
  * when the song was shorter loads too: what was added since is 0 */
-int settings_load(void *p, uint32_t n)
+#define SLOT_BANKS 2u
+int settings_load(int slot, void *p, uint32_t n)
 {
     uint8_t *b = p;
-    uint32_t at = 0, idx = 1;
+    uint32_t at = 0, idx = 1 + (uint32_t)slot * SLOT_BANKS;
     if (!HB_HOST_HAS(H, bank_load_n))
         return -1;
     while (at < n) {
@@ -372,12 +374,16 @@ int settings_load(void *p, uint32_t n)
     }
     return 0;
 }
-int settings_save(const void *p, uint32_t n)
+int settings_save(int slot, const void *p, uint32_t n)
 {
     const uint8_t *b = p;
-    uint32_t at = 0, idx = 1;
-    if (!HB_HOST_HAS(H, bank_save_n))
+    uint32_t at = 0, idx = 1 + (uint32_t)slot * SLOT_BANKS, need = 0;
+    if (!HB_HOST_HAS(H, bank_save_n) || !HB_HOST_HAS(H, bank_free))
         return -1;
+    for (uint32_t i = 0; i * HB_BANK_MAX < n; i++)   /* room for all of it, or half a song would be written */
+        need += H->bank_load_n(idx + i, 0, 0) <= 0;
+    if (need > H->bank_free())
+        return -2;
     while (at < n) {
         uint32_t k = n - at > HB_BANK_MAX ? HB_BANK_MAX : n - at;
         if (H->bank_save_n(idx, b + at, k))

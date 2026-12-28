@@ -1194,6 +1194,15 @@ static void draw_song(void) {
   pat_name(s, now);
   text_center(4, 62, 29, s, th->bg, FONT_BIG);
   int times = live && !song_away && song_part >= 0 && song_part < n ? song.part[song_part].times : 0, i = 0;
+  for (int k = 0; k < SONGS; k++) { /* which of the songs this is; a frame: the one that comes next */
+    int on = k == song_at(), x = 200 + k * 20;
+    rect(x, 27, 17, 17, on ? th->accent : song_swap ? th->accent : th->off);
+    if (!on && song_swap) {
+      rect(x + 1, 28, 15, 15, th->bg);
+    }
+    format_int(s, k + 1);
+    text_center(x, 17, 27, s, on ? th->bg : song_swap ? th->accent : th->dim, FONT_SMALL);
+  }
   if (live) {
     put(s, &i, "TIME ");
     put_int(s, &i, song_time);
@@ -1205,7 +1214,10 @@ static void draw_song(void) {
     text(74, 28, s, th->text, FONT_SMALL);
     int want = song_want, last = !song_free && times && song_time >= times;
     i = 0;
-    if (want || last) {
+    if (song_swap) {
+      put(s, &i, "NEXT SONG ");
+      put_int(s, &i, 2 - song_at());
+    } else if (want || last) {
       int p = next_pattern(), end = song.once && !song_away && song_part >= n - 1 && (!want || want == SONG_NEXT);
       put(s, &i, end ? "THEN IT ENDS" : "NEXT P");
       if (!end) {
@@ -1215,7 +1227,7 @@ static void draw_song(void) {
       put(s, &i, song_away ? (board_smk ? "PEDAL GOES ON" : "BLACK KEY GOES ON") : !times || song_free ? (board_smk ? "UNTIL THE PEDAL" : "UNTIL A BLACK KEY") : board_smk ? "" : "BLACK KEY = NEXT");
     }
     s[i] = 0;
-    text(74, 45, s, want || last ? th->accent : th->dim, FONT_SMALL);
+    text(74, 45, s, want || last || song_swap ? th->accent : th->dim, FONT_SMALL);
   } else {
     put_int(s, &i, n);
     put(s, &i, n == 1 ? " PART" : " PARTS");
@@ -1288,7 +1300,7 @@ static void draw_all(void) {
 }
 
 /* ---- changing things */
-static int dirty, save_pending;
+static int dirty, other_dirty, save_pending; /* (the song in use; the other one) */
 static uint32_t stopped_at; /* a save waits for the sound to stop */
 
 static void set_page(int p) {
@@ -1746,9 +1758,10 @@ static void take_end(void) {
   }
   song_show();
 }
+static uint8_t cue; /* the part the song was started from */
 static void song_watch(void) {
   static uint32_t seen;
-  static uint8_t was, cue;
+  static uint8_t was;
   uint32_t bars;
   int p, live = playing && song_on;
   do { /* (audio() may start a pattern meanwhile) */
@@ -2271,6 +2284,43 @@ static void pick_one(int t, int d) {
   toast(s);
 }
 
+/* SEL (KNOB BANK) on SONG: the other song. Stopped, now; playing, when the pattern playing ends (again: not after all) */
+static void ask_swap(void) {
+  if (song_rec) { /* (the take is this song's) */
+    toast("REC IS ON");
+    return;
+  }
+  song_swap = !song_swap;
+  if (playing) {
+    draw_song();
+  }
+}
+static void swap_watch(void) {
+  static uint8_t in_use;
+  if (song_swap && !playing) {
+    song_swap = 0;
+    songs_swap();
+  }
+  if (in_use == song_at()) {
+    return;
+  }
+  in_use = (uint8_t)song_at();
+  int d = dirty;
+  dirty = other_dirty;
+  other_dirty = d;
+  row = cue = 0;
+  picking = -1;
+  mixed_known = 0;
+  if (ask_until) { /* (it was about the song before) */
+    ask_until = toast_until = 0;
+  }
+  clock_setup();
+  engine_tempo();
+  cc_dump();
+  draw_all();
+  toast(in_use ? "SONG 2" : "SONG 1");
+}
+
 static void sanitize(void) {
   for (int t = 0; t < TRACKS; t++) { /* a track on a kit that isn't there now keeps its slot, for when it is again */
     track_t *d = &song.track[t];
@@ -2321,14 +2371,8 @@ static void sanitize(void) {
   }
 }
 
-void setup(void) {
-  for (int k = 0, w = 0, b = 0; k < KEY_COUNT; k++) {
-    static const uint8_t IS_BLACK[12] = {0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0}; /* from F */
-    white_of[k] = IS_BLACK[k % 12] ? -1 : (int8_t)w++;
-    black_of[k] = IS_BLACK[k % 12] ? (int8_t)b++ : -1;
-  }
-  drums_store(); /* (before the song: its kits' steps) */
-  int loaded = !settings_load(&song, sizeof song);
+static int song_load(int slot) { /* into the song in use. 0: there was none (it is a new one) */
+  int loaded = !settings_load(slot, &song, sizeof song);
   if (loaded && song.version == 1) { /* before MI was taken out: its tracks to the 909, EFM and the kits one down */
     for (int t = 0; t < TRACKS; t++) {
       uint8_t *m = &song.track[t].machine;
@@ -2336,10 +2380,27 @@ void setup(void) {
     }
     song.version = SONG_VERSION;
   }
-  if (!loaded || song.version != SONG_VERSION) {
+  loaded = loaded && song.version == SONG_VERSION;
+  if (!loaded) {
     default_song();
   }
   sanitize();
+  return loaded;
+}
+
+void setup(void) {
+  for (int k = 0, w = 0, b = 0; k < KEY_COUNT; k++) {
+    static const uint8_t IS_BLACK[12] = {0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0}; /* from F */
+    white_of[k] = IS_BLACK[k % 12] ? -1 : (int8_t)w++;
+    black_of[k] = IS_BLACK[k % 12] ? (int8_t)b++ : -1;
+  }
+  drums_store(); /* (before the song: its kits' steps) */
+  int have[SONGS];
+  for (int k = 0; k < SONGS; k++) {
+    song_now = &songs[k];
+    have[k] = song_load(k);
+  }
+  song_now = &songs[have[1] && (!have[0] || (int8_t)(songs[1].order - songs[0].order) > 0)]; /* the one saved last */
   clock_setup();
   engine_tempo();
   draw_all();
@@ -2486,7 +2547,7 @@ static void leds(void) {
   led_button(BTN_SEL, subpages() > 1 && sub);
   led_button(BTN_PLAY, playing && (play_step & 3) != 3);
   led_button(BTN_REC, page == PG_SONG ? song_rec : rec);
-  led_button(BTN_SAVE, dirty);
+  led_button(BTN_SAVE, dirty || other_dirty);
   led_button(BTN_OCT_DOWN, ask_until || page == PG_SONG ? 1 : song.pattern > 0); /* both lit: they answer */
   led_button(BTN_OCT_UP, ask_until || page == PG_SONG ? 1 : song.pattern < PATTERNS - 1);
   led_button(BTN_KNOB_BANK, subpages() > 1);
@@ -2516,6 +2577,20 @@ static void page_or_tab(int p) {
   } else {
     set_page(p);
   }
+}
+
+/* SAVE: the song in use, and the other one if it was changed too */
+static void save_songs(void) {
+  int here = song_at(), both = other_dirty;
+  song.order = (uint8_t)(songs[!here].order + 1);
+  int bad = settings_save(here, &song, sizeof song);
+  dirty = bad ? dirty : 0;
+  if (both) {
+    int b = settings_save(!here, &songs[!here], sizeof song);
+    other_dirty = b != 0;
+    bad = bad ? bad : b;
+  }
+  toast(bad == -2 ? "DOCK IS FULL" : bad ? "SAVE FAILED" : both ? "BOTH SAVED" : here ? "SONG 2 SAVED" : "SONG 1 SAVED");
 }
 
 void loop(void) {
@@ -2606,9 +2681,14 @@ void loop(void) {
     draw_cell(track, cursor);
     dirty = 1;
   }
-  if ((button_pressed(BTN_SEL) || button_pressed(BTN_KNOB_BANK)) && subpages() > 1) { /* KNOB BANK: the SMK-37's */
-    next_tab();
+  if (button_pressed(BTN_SEL) || button_pressed(BTN_KNOB_BANK)) { /* KNOB BANK: the SMK-37's */
+    if (page == PG_SONG) {
+      ask_swap();
+    } else if (subpages() > 1) {
+      next_tab();
+    }
   }
+  swap_watch();
   if (button_pressed(BTN_PLAY)) {
     set_playing(!playing);
   }
@@ -2759,8 +2839,7 @@ void loop(void) {
   /* saving stalls the sound: only when stopped and quiet */
   if (save_pending && !playing && now - stopped_at > 600) {
     save_pending = 0;
-    toast(settings_save(&song, sizeof song) ? "SAVE FAILED" : "SAVED");
-    dirty = 0;
+    save_songs();
   }
   leds();
 }

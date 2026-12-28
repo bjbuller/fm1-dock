@@ -9,7 +9,7 @@
  * with start and stop. MIDI tracks' notes and whatever loop() queues with midi_out() go out from here, in order. */
 #include "groove.h"
 
-song_t song;
+song_t songs[SONGS], *song_now = songs;
 volatile uint8_t playing;
 volatile uint8_t cur_pattern;
 volatile int8_t play_step = -1;
@@ -281,15 +281,29 @@ static place_t song_ahead(void) {
 
 int next_pattern(void) { return song_on ? song_ahead().pattern : song.pattern; }
 
-static void song_start(void) {
+static void song_start(int on, int cue) {
   int n = song_parts();
-  song_on = song_arm;
-  song_part = (int8_t)(song_cue < n ? song_cue : 0);
+  song_on = (uint8_t)on;
+  song_part = (int8_t)(cue < n ? cue : 0);
   song_time = song_fresh = 1;
   song_away = (uint8_t)(n ? 0 : song.pattern + 1);
   if (song_on && n) {
     cur_pattern = (uint8_t)(song.part[song_part].pat - 1);
   }
+}
+
+volatile uint8_t song_swap;
+void songs_swap(void) { /* (what is the player's setup and not the music stays as it is) */
+  song_t *a = song_now, *b = &songs[!song_at()];
+  b->theme = a->theme;
+  b->clock = a->clock;
+  b->ccout = a->ccout;
+  b->sync = a->sync;
+  b->selch = a->selch;
+  for (int t = 0; t < TRACKS; t++) {
+    b->rxch[t] = a->rxch[t];
+  }
+  song_now = b;
 }
 
 static void next_step(void) {
@@ -300,6 +314,13 @@ static void next_step(void) {
                                                       : song.length;
   int s = play_step + 1 >= len ? 0 : play_step + 1;
   if (!s) {
+    if (song_swap) { /* the other song, from its top */
+      songs_swap();
+      song_swap = song_want = 0;
+      if (song_on) {
+        song_start(1, 0);
+      }
+    }
     if (!song_on) {
       cur_pattern = song.pattern;
     } else if (!song_fresh) {
@@ -400,7 +421,7 @@ static void transport(int on, int resume) {
   swing_in = -1;
   if (!resume) {
     cur_pattern = song.pattern;
-    song_start();
+    song_start(song_arm, song_cue);
   }
 }
 

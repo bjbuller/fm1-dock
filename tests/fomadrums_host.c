@@ -87,7 +87,13 @@ static int h_bank_save_n(uint32_t idx, const void *p, uint32_t n)
     fprintf(stderr, "bank %u saved: %u bytes\n", idx, n);
     return 0;
 }
-static uint32_t h_bank_free(void) { return 9; }
+static uint32_t h_bank_free(void)                   /* of FD_SLOTS (9), less the ones in use */
+{
+    const char *s = getenv("FD_SLOTS");
+    int n = s ? atoi(s) : 9;
+    for (int i = 0; i < 256; i++) n -= bank_n[i] > 0;
+    return n > 0 ? (uint32_t)n : 0;
+}
 static const void *h_pack_find(const char *name, uint32_t *size)
 {
     for (int i = 0; i < packs; i++)

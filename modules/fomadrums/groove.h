@@ -78,12 +78,20 @@ typedef struct {
   more_t more[PATTERNS];
   part_t part[PARTS]; /* (later still: none in a song saved before) */
   uint8_t once;       /* after the last part, 0: from the top again, 1: stop */
-  uint8_t spare2[7];
+  uint8_t order;      /* the one of the two saved last is the other's + 1 (round): it opens at power-on */
+  uint8_t spare2[6];
 } song_t;
 
 _Static_assert(sizeof(song_t) <= 2 * 8176, "the song must fit in two of the dock's banks");
 
-extern song_t song; /* written by loop() only; audio() reads it */
+/* two songs, both here, so going from one to the other loses nothing and needs no flash. `song` is the one in use:
+ * written by loop() only; audio() reads it */
+#define SONGS 2
+extern song_t songs[SONGS], *song_now;
+#define song (*song_now)
+static inline int song_at(void) { return song_now != songs; }
+extern volatile uint8_t song_swap; /* loop(): 1: the other song when the pattern playing ends. audio() clears it */
+void songs_swap(void);             /* the other song, now */
 
 static inline int step_vel(int p, int t, int s) {
   int v = song.more[p].vel[t][s] & 127;

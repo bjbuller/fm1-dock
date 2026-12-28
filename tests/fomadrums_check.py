@@ -84,12 +84,12 @@ def make_break():
     return f"FOMAKIT3={OUT / 'fomadrums-break.bin'}"
 
 
-def song_of(banks):
-    """a saved song (groove.h's song_t: banks 1 and 2)"""
+def song_of(banks, slot=0):
+    """a saved song (groove.h's song_t: banks 1 and 2, song 2's 3 and 4)"""
     d = banks.read_bytes()
-    n = struct.unpack_from("<3i", d)
+    n = struct.unpack_from("<8i", d)
     size = (len(d) - 256 * 4) // 256
-    return b"".join(d[256 * 4 + size * b:256 * 4 + size * b + n[b]] for b in (1, 2))
+    return b"".join(d[256 * 4 + size * b:256 * 4 + size * b + n[b]] for b in (1 + 2 * slot, 2 + 2 * slot))
 
 
 PATS = 167                                         # where song_t's patterns are, and what follows them
@@ -305,9 +305,9 @@ def controls():
 PARTS = MORE + 16 * 256
 
 
-def parts_of(banks):
+def parts_of(banks, slot=0):
     """a saved song's parts: [(pattern from 1, times)], and what it does at the end"""
-    song, out = song_of(banks), []
+    song, out = song_of(banks, slot), []
     for i in range(64):
         if not song[PARTS + 2 * i]:
             break
@@ -362,6 +362,37 @@ def songs():
     banks.unlink(missing_ok=True)
     run("edit", "smk", build + press(800, 1) + "E 3 6\nT 850\nE 4 3\nT 900\nE 2 1\nT 950\n" + press(1000, 0) + press(1100, 9) + "T 2000\n", None, banks)
     check("song edited", parts_of(banks)[0] == [(1, 2), (7, 4), (2, 1)], f"OCT+ a part (PATTERN, TIMES set), OCT- one out: {parts_of(banks)[0]}")
+    # two songs: SEL on SONG goes to the other. Song 1 (1 1 3 2, 250 BPM), song 2 (5 6, 200 BPM and a kit), one SAVE for both
+    for board, sel in (("smkrgb", 14), ("fm1", 3)):
+        banks.unlink(missing_ok=True)
+        add = lambda t, *ps: (tap(t, *ps) if board != "fm1" else "".join(f"T {t + 100 * i}\nK {[0, 2, 4, 6, 7, 9][q - 1]} 100\nT {t + 100 * i + 40}\nk {[0, 2, 4, 6, 7, 9][q - 1]}\n" for i, q in enumerate(ps)))
+        two = page + add(300, 1, 1, 3, 2) + press(700, sel) + add(800, 5, 6) + press(1000, 5 if board == "fm1" else 17) + "T 1050\nE 1 80\n"
+        run("two", board, two + press(1100, 9) + "T 2200\nSHOT two\n", None, banks)
+        a, b = song_of(banks), song_of(banks, 1)
+        got = parts_of(banks)[0], parts_of(banks, 1)[0]
+        check(f"two songs {board}", got == ([(1, 2), (3, 1), (2, 1)], [(5, 1), (6, 1)]) and a[1] == 250 and b[1] == 200 and a[12] != b[12],
+              f"parts {got}, BPM {a[1]} {b[1]}, track 1's machine {a[12]} {b[12]}")
+    # the one saved last opens; from it to the other while it plays: when the pattern ends, and that song goes on as itself
+    banks.unlink(missing_ok=True)
+    run("two", "smkrgb", page + tap(300, 1, 1, 3, 2) + press(700, 14) + "T 750\nE 1 200\n" + tap(800, 5, 6) + press(1100, 9) + "T 2200\n", None, banks)
+    kept = banks.read_bytes()
+    again = "T 300\nB 11\nb 11\nT 400\nB 11\nb 11\n" + play
+    got, _ = bars(again + press(1300, 14) + press(4500, 14) + press(4600, 14) + press(4700, 14), 6)
+    check("other song live", got == [[5], [1], [1], [3], [5], [6]], f"song 2 opens and plays; SEL in its first bar, and (three times: asked, not, asked) in the fourth: {got}")
+    banks.write_bytes(kept)
+    got, _ = bars(again + press(1300, 14) + press(1500, 14), 3)
+    check("other song not after all", got == [[5], [6], [5]], f"SEL twice: song 2 goes on {got}")
+    # stopped before the pattern ended: the other song is there at once. A take holds SEL off
+    banks.write_bytes(kept)
+    run("two", "smk", again + press(1300, 14) + press(1500, 12) + press(1700, 1) + press(1800, 9) + "T 3000\n", None, banks)
+    check("other song on stop", parts_of(banks)[0] == [(1, 2), (1, 1), (3, 1), (2, 1)] and parts_of(banks, 1)[0] == [(5, 1), (6, 1)], f"OCT+ then adds to song 1: {parts_of(banks)[0]}, song 2 {parts_of(banks, 1)[0]}")
+    # the dock's banks all but three taken: the song in use saves; DOCK IS FULL, and no half of the other is written
+    banks.unlink(missing_ok=True)
+    __import__("os").environ["FD_SLOTS"] = "3"
+    run("two", "smkrgb", page + tap(300, 1) + press(700, 14) + tap(800, 5) + press(1100, 9) + "T 1800\nSHOT full\nT 2200\n", None, banks)
+    del __import__("os").environ["FD_SLOTS"]
+    n = struct.unpack_from("<5i", banks.read_bytes())
+    check("no room", n[1] <= 0 and n[2] <= 0 and n[3] > 0 and n[4] > 0, f"three banks: song 2, in use, in two, nothing of song 1 {n}")
     # a page's own button again is its next tab, round: FX four times is MASTER (KNOB1 FILTER), SOUND twice MORE (MACHINE),
     # GLOBAL five times TEMPO again (BPM)
     for board, sound in (("fm1", 6), ("smk", 8)):
