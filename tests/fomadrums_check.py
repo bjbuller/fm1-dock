@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """FOMADRUMS (modules/fomadrums) on this computer, through tests/fomadrums_host.c (a fake host): it starts, its
 presets play, its pages draw, the SMK-37's pads toggle steps on PATTERN and play tracks elsewhere (their lights
-too), its acoustic kit (the data pack FOMAKIT, modules/fomadrums/fomakit.bin) loads and plays with velocity, a break
+too), a sampled kit made here (the data pack FOMAKIT) loads and plays with velocity, a break
 made here (clicks at known pitches: FOMAKIT3) plays its slices from the pads, early hits are recorded on the step they
 are nearest and struck once, and a drum struck again while it rings does not pop.
   tests/fomadrums_check.py          (needs cc; the screens it saw: build/host/fomadrums-*.ppm, the sound .wav)"""
@@ -17,7 +17,7 @@ SRC = Path(__file__).resolve().parents[1]
 OUT = SRC / "build" / "host"
 OUT.mkdir(parents=True, exist_ok=True)
 EXE = OUT / "fomadrums_host"
-KIT = SRC / "modules/fomadrums/fomakit.bin"
+KIT = OUT / "fomadrums-kit.bin"                     # make_kit()'s
 failures = []
 
 
@@ -211,10 +211,10 @@ def breaks():
                   f"an early hit is not struck again when its step comes (peak {peak(x, end + 0.012, end + 0.035)})")
             check("plays back", peak(x, 6.80 + 0.5, 6.80 + 0.65) > 4000, "and the next time round it plays from its step")
     # the kit deleted, the song loaded and saved, the kit back: the track is still on it
-    acoust = [str(KIT)] if KIT.exists() else []
-    _, x = run("away", "smk", "T 200\nB 6\nb 6\nT 300\nE 0 4\nT 400\nP 3 100\nT 700\nB 9\nb 9\nT 1500\n", acoust, banks)
+    other = [str(KIT)]
+    _, x = run("away", "smk", "T 200\nB 6\nb 6\nT 300\nE 0 4\nT 400\nP 3 100\nT 700\nB 9\nb 9\nT 1500\n", other, banks)
     check("break away", peak(x, 0.4, 0.7) == 0, "its pack deleted: its slices are silent, no other drum plays them")
-    _, x = run("again", "smk", "T 200\nB 6\nb 6\nT 300\nE 0 4\nT 400\nP 3 100\nT 700\n", [*acoust, kit], banks)
+    _, x = run("again", "smk", "T 200\nB 6\nb 6\nT 300\nE 0 4\nT 400\nP 3 100\nT 700\n", [*other, kit], banks)
     check("break back", abs(pitch(x, 0.42, 0.55) - 500) < 15 and steps_of(banks, 9, 4) == dict(hits),
           "saved without it and the pack added again: the track has its break and its steps")
 
@@ -334,8 +334,8 @@ def songs():
                 if ln == "T 99999":
                     break
             out.append(ln)
-        pads, x = run("song", "smkrgb", "\n".join(out) + "\n", None, banks)
-        return [[i + 1 for i, c in enumerate(pads[f"b{b} rgb"]) if max(c) == 255] for b in range(n)], x
+        pads, x = run("song", "smk", "\n".join(out) + "\n", None, banks)
+        return [[i + 1 for i, c in enumerate(sum(pads[f"b{b}"], [])) if c == "A"] for b in range(n)], x
     play = press(1000, 12)
     banks.unlink(missing_ok=True)
     got, _ = bars(build + play, 6)
@@ -460,6 +460,8 @@ def kit_page():
 
 def colors():
     """the pads' colors, on a host that has them: the screen's"""
+    if "HB_PAD_RGB" not in (SRC / "firmware/dock/hb_module.h").read_text():
+        return
     kit = make_break()
     s = ("T 50\nB 6\nb 6\nT 100\nSHOT drums\nP 2 100\nT 160\nSHOT picked\nP 9 120\nT 190\nSHOT hit\nT 400\nB 11\nb 11\nT 500\nSHOT steps\nT 600\n"
          "E 0 2\nT 610\nE 5 40\nT 620\nB 6\nb 6\nT 700\nP 2 100\nT 900\nSHOT slices\n")
@@ -477,15 +479,13 @@ def colors():
 
 
 def pops():
-    # track 1's kick on each modelled machine, EFM and the acoustic kit, struck again while it rings
-    for m, name in enumerate(("808", "909", "SDS", "CR78", "EFM", "ACOUST")):
-        if m == 5 and not KIT.exists():
-            continue
+    # track 1's kick on each modelled machine, EFM and a sampled kit, struck again while it rings
+    for m, name in enumerate(("808", "909", "SDS", "CR78", "EFM", "KIT")):
         s = f"T 100\nB 11\nb 11\nT 150\nE 5 -9\nT 200\nE 5 {m}\nT 250\nB 6\nb 6\nT 300\nP 8 127\n"
-        first = run(f"pop1-{name}", "smk", s + "T 800\n", KIT if KIT.exists() else None)[1]
+        first = run(f"pop1-{name}", "smk", s + "T 800\n", KIT)[1]
         worst = 0
         for ms in (61, 75, 93):
-            x = run(f"pop2-{name}", "smk", s + f"T {300 + ms}\nP 8 127\nT 800\n", KIT if KIT.exists() else None)[1]
+            x = run(f"pop2-{name}", "smk", s + f"T {300 + ms}\nP 8 127\nT 800\n", KIT)[1]
             worst = max(worst, jump(x, 0.3 + ms / 1000 - 0.005, 0.8))
         one = jump(first, 0.29, 0.8)
         check(f"no pop, {name}", worst < one + 1200, f"the biggest jump: {one} struck once, {worst} struck again")
@@ -493,6 +493,7 @@ def pops():
 
 def main():
     build()
+    make_kit()
     print("FOMADRUMS")
     pads, x = run("play", "fm1", "T 200\nB 12\nb 12\nT 2200\nB 12\nb 12\nT 4000\n")
     check("silent", peak(x, 0, 0.19) == 0, "nothing before PLAY")
@@ -513,24 +514,21 @@ def main():
           "on PATTERN a pad adds its step, again removes it")
     check("seq pads play nothing", peak(x, 1.15, 1.4) < 300, "toggling a step is silent")
 
-    if KIT.exists():
-        pads, x = run("kit", "smk", "T 100\nB 11\nb 11\nT 200\nE 5 5\nT 300\nSHOT kit\nB 6\nb 6\nT 310\nP 8 127\nT 900\nP 8 50\nT 1500\n",
-                      KIT)
-        loud, soft = peak(x, 0.3, 0.9), peak(x, 0.9, 1.5)
-        check("acoustic kit", loud > 8000 and loud > 2 * soft > 0,
-              f"MACHINE to the pack's kit: its KICK, with velocity ({loud} / {soft})")
-        banks = OUT / "fomadrums-banks.bin"
-        banks.unlink(missing_ok=True)
-        run("save", "smk", "T 100\nB 11\nb 11\nT 200\nE 5 5\nT 300\nB 9\nb 9\nT 400\n", KIT, banks)
-        hit = "T 100\nB 6\nb 6\nT 200\nP 8 127\nT 700\n"
-        _, x = run("nokit", "smk", hit, None, banks)
-        _, y = run("nokit909", "smk", hit + "", None, None)
-        check("kit removed", x == y, "a song saved with track 1 on ACOUST, loaded without the pack: track 1 plays the 909 BD")
-        _, x = run("top", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 20\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
-        _, y = run("efm", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 4\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
-        check("kit hidden", x == y, "without the pack MACHINE stops at EFM (ACOUST isn't there)")
-    else:
-        check("acoustic kit", False, f"{KIT} missing (modules/fomadrums/kit/fetch.sh, fomakit.py)")
+    pads, x = run("kit", "smk", "T 100\nB 11\nb 11\nT 200\nE 5 5\nT 300\nSHOT kit\nB 6\nb 6\nT 310\nP 8 127\nT 900\nP 8 50\nT 1500\n",
+                  KIT)
+    loud, soft = peak(x, 0.3, 0.9), peak(x, 0.9, 1.5)
+    check("sampled kit", loud > 8000 and loud > 2 * soft > 0,
+          f"MACHINE to the pack's kit: its KICK, with velocity ({loud} / {soft})")
+    banks = OUT / "fomadrums-banks.bin"
+    banks.unlink(missing_ok=True)
+    run("save", "smk", "T 100\nB 11\nb 11\nT 200\nE 5 5\nT 300\nB 9\nb 9\nT 400\n", KIT, banks)
+    hit = "T 100\nB 6\nb 6\nT 200\nP 8 127\nT 700\n"
+    _, x = run("nokit", "smk", hit, None, banks)
+    _, y = run("nokit909", "smk", hit + "", None, None)
+    check("kit removed", x == y, "a song saved with track 1 on it, loaded without the pack: track 1 plays the 909 BD")
+    _, x = run("top", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 20\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
+    _, y = run("efm", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 4\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
+    check("kit hidden", x == y, "without the pack MACHINE stops at EFM (the kit isn't there)")
     whole_kits()
     breaks()
     layers()

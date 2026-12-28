@@ -4,13 +4,12 @@ A drum machine module for fm1-dock (FM-1 and SMK-37): FOMAJAM's sequencer and dr
 E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you add and remove one at a time.
 
 * **Tracks:** 8, each one machine and voice: modelled 808, 909, SDS, CR-78 (FOMAJAM), EFM (Hortator's measured FM
-  voices), and the sampled kits installed (below), such as ACOUST's 11 one-shots: KICK SNARE XSTICK HITOM LOTOM
-  CHAT OHAT RIDE CRASH1 BRUSH1 (light) BRUSH2 (smack). Velocity plays through.
+  voices), and the sampled kits installed (below). Velocity plays through.
 * **Patterns:** 16 of 16 steps, each with its own velocity (1-127: darker is softer, a white cap from 112), ratchets
   (2/3/4), probability (100..13 %), TUNE / DECAY locks and a second sound, drawn as the cell's lower half (PATTERN has
   three pages of knobs, SEL or KNOB BANK turns them: the step, its chance and locks, its second sound). Patterns 1-6 hold presets: HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA.
 * **Effects:** FOMAJAM's delay (32k samples), reverb, chorus, sidechain pump, filter and drive.
-* **SMK-37 pads:** on PATTERN they add and remove the selected track's 16 steps (lit teal, the playhead amber).
+* **SMK-37 pads:** on PATTERN they add and remove the selected track's 16 steps (on a dock without the pads' colors teal, the playhead amber).
   Elsewhere the bottom row plays tracks 1-8 with velocity and the top row selects a track. The pads have the
   screen's colours, whichever THEME it is: a drum its track's, a step its cell's (dimmer the softer), a slice its
   steps'; the one chosen is brighter and each flashes as it sounds. On a dock without `HB_PAD_RGB` they are dark, amber
@@ -61,7 +60,7 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
 ## Kits
 
 Each sampled kit is a data pack of its own, added to the dock and deleted from it like a synth. There are eight slots,
-which are the packs' names: `FOMAKIT` (ACOUST, the kit here), `FOMAKIT2` .. `FOMAKIT8`. The MACHINE knob shows the kits
+which are the packs' names: `FOMAKIT`, `FOMAKIT2` .. `FOMAKIT8`. The MACHINE knob shows the kits
 that are there. A saved track keeps its slot, so adding or deleting one kit never moves another's. While its pack is
 away, a track on a drum kit plays the 909 and a track on a break is silent; both are back when the pack is.
 
@@ -78,8 +77,7 @@ On an SMK-37 **<** and **>** put a whole kit on all eight tracks, the steps stay
 there was before is among them (KIT MIXED). On an FM-1 **LFO** is >. With a pad held they change that pad's track alone, and play it.
 (On PATTERN the pads are steps until REC: there, or on an FM-1, MACHINE is the track's own knob, on SOUND's MORE too.)
 
-`kit/fetch.sh` fetches ACOUST's recordings and `fomakit.py kit/kit.txt fomakit.bin` makes it. No recording of a famous
-break is here: they aren't free to pass on. `tests/fomadrums_check.py` runs the module on a computer.
+No kit comes with it, and no recording of a famous break: they aren't free to pass on. `tests/fomadrums_check.py` runs the module on a computer.
 
 ## Credits
 
@@ -97,11 +95,6 @@ ABOUT, shows these names on the instrument too.
 * **Leo Kuroshita ([kurogedelic](https://github.com/kurogedelic)), Hügelton Instruments**, for
   [Felucca](https://github.com/hugelton/Felucca), which Hortator and FOMAJAM's platform both grew from, and whose
   DSP building blocks (`hortator/dsp.c`) are here.
-* **Versilian Studios** and **Karoryfer Samples**, for [Virtuosity Drums](https://versilian-studios.com/virtuosity-drums/)
-  (performed by Austin McMahon) and **Karoryfer Samples** for
-  [Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums), which gave the acoustic kit its nine
-  stick hits and two brush hits. They are CC0, so no credit is required, and they get it anyway:
-  `kit/ATTRIBUTION.txt` lists every file.
 * **Dimitar Zhekov**, for the Terminus font the screen is drawn in (OFL-1.1).
 * **Joakim Eriksson**, for [fm1-dock](https://github.com/joakimeriksson/fm1-dock), which loads it.
 
@@ -115,8 +108,7 @@ come under other licences, all compatible with that, and their texts are in `LIC
 | FOMAJAM's code (`main.c`, `engine.c`, `drums.c`, `fx.c`, `groove.h`, `themes.h`, `tables.h`, `gains.h`), foma's (`clock.inc`, parts of `platform.c`), Hortator's (`hortator/`) | GPL-3.0-only | `../../LICENSE` |
 | The modelled voices: trommelsynthesizer (`drums.h`, the voice code in `drums.c`), altered | Zlib, Copyright (c) 2026 David Konsumer | `LICENSES/Zlib-poketrack.txt` |
 | The Terminus font (`font1.h`, repacked from FOMAJAM's `felucca_font.h`) | OFL-1.1, Copyright (C) 2020 Dimitar Toshkov Zhekov | `LICENSES/OFL-1.1-Terminus.txt` |
-| The kit's recordings (`fomakit.bin`, the data pack FOMAKIT) | CC0-1.0 | `LICENSES/CC0-1.0.txt`, `kit/ATTRIBUTION.txt` |
-| FOMADRUMS's own: `platform.c`, `voices.c`, `fm1.h`, `fomakit.py`, `kit/`, and the changes to the files above | GPL-3.0-only | `../../LICENSE` |
+| FOMADRUMS's own: `platform.c`, `voices.c`, `fm1.h`, `fomakit.py`, and the changes to the files above | GPL-3.0-only | `../../LICENSE` |
 
 Taken from FOMAJAM at bf21d39 and from Hortator at 44c9ad4. Each changed file says at its top
 what it came from and what changed (the synths, ROM machines, MIDI tracks, Big Screen and Bluetooth taken out;

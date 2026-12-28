@@ -6,7 +6,7 @@
   tools/hbmod.py --pack FOMAKIT2 OUT.bin     -> build/modules/fomakit2.dock, a data pack the module finds by name
 
 A kit is a pack of its own, added to the dock and deleted from it like a synth. There are eight slots, the packs' names:
-FOMAKIT (the acoustic kit), FOMAKIT2 .. FOMAKIT8. Two kits need two names; a saved song remembers the slot.
+FOMAKIT, FOMAKIT2 .. FOMAKIT8. Two kits need two names; a saved song remembers the slot.
 
 KIT.txt: `kit NAME` (up to 8 of A-Z 0-9; the MACHINE knob shows it), then one sample a line, in the order the VOICE
 knob steps through them (up to 27):

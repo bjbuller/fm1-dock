@@ -161,6 +161,11 @@ static void shot(const char *out, const char *name)
     }
     fclose(f);
 }
+#ifdef HB_PAD_RGB
+#define HAS_RGB H.pad_rgb
+#else
+#define HAS_RGB 0
+#endif
 static void print_pads(const char *name)
 {
     printf("pads %s: top", name);
@@ -168,7 +173,7 @@ static void print_pads(const char *name)
     printf(" | bottom");
     for (int i = 8; i < 16; i++) printf(" %c", ".AT"[pads[i] % 3]);
     printf("\n");
-    if (H.pad_rgb) {
+    if (HAS_RGB) {
         printf("rgb %s:", name);
         for (int i = 0; i < 16; i++) printf(" %06x", (unsigned)pad_rgb[i]);
         printf("\n");
@@ -180,7 +185,9 @@ int main(int argc, char **argv)
     char line[256], p[512];
     if (argc < 2) return 2;
     if (argc > 2 && !strncmp(argv[2], "smk", 3)) H.board = HB_BOARD_SMK37;
+#ifdef HB_PAD_RGB
     H.pad_rgb = argc > 2 && !strcmp(argv[2], "smkrgb");
+#endif
     for (int i = 3; i < argc && packs < 8; i++) {
         char *eq = strchr(argv[i], '=');
         snprintf(pack[packs].name, sizeof pack[packs].name, "%.*s", eq ? (int)(eq - argv[i]) : 7, eq ? argv[i] : "FOMAKIT");

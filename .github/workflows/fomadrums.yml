@@ -20,5 +20,10 @@ jobs:
         python3 tools/hbmod.py --info build/modules/fomadrums.dock
         ls -l build/modules/fomadrums.dock
         base64 -w 160 build/modules/fomadrums.dock | sed 's/^/DOCK64 /'   # (the file from the job's log)
+        cp build/modules/fomadrums.dock /tmp/rgb.dock                     # and against upstream's main, as its catalog has it
+        curl -fsSL https://raw.githubusercontent.com/joakimeriksson/fm1-dock/main/firmware/dock/hb_module.h -o firmware/dock/hb_module.h
+        python3 tools/hbmod.py modules/fomadrums
+        base64 -w 160 build/modules/fomadrums.dock | sed 's/^/MAIN64 /'
+        cp /tmp/rgb.dock build/modules/fomadrums.dock
       test: pip install -q numpy && python3 tests/fomadrums_check.py   # (numpy: fomakit.py)
       packages: build/modules/fom*.dock

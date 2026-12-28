@@ -124,8 +124,13 @@ void led_key(int k, int on)
 }
 void pad_light(int p, int level, uint32_t rgb)
 {
+    (void)rgb;
     if (p >= 0 && p < PAD_COUNT)
-        pad_want[p] = hb_pad_rgb(H) ? HB_PAD_RGB(rgb >> 16, rgb >> 8, rgb) : level < 0 ? 0u : level > 2 ? 2u : (uint32_t)level;
+        pad_want[p] = level < 0 ? 0u : level > 2 ? 2u : (uint32_t)level;
+#ifdef HB_PAD_RGB                                  /* (built against an fm1-dock that has the pads' colors) */
+    if (p >= 0 && p < PAD_COUNT && hb_pad_rgb(H))
+        pad_want[p] = HB_PAD_RGB(rgb >> 16, rgb >> 8, rgb);
+#endif
 }
 static void leds_send(int all)
 {

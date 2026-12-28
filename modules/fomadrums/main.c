@@ -1177,11 +1177,11 @@ static void draw_cpu(void) { /* how much of the time the sound takes (on the FM-
 
 /* GLOBAL's ABOUT: who made what this is built from (README.md, "Credits", has all of it) */
 static void draw_about(void) {
-  static const char *const WHO[7][2] = {
+  static const char *const WHO[6][2] = {
       {"FOMADRUMS", "WITH THANKS TO"}, {"FOMAJAM", "DAVID KONSUMER"}, {"HORTATOR", "DEADACTIVE"},
-      {"FELUCCA", "LEO KUROSHITA"}, {"KIT", "VERSILIAN+KARORYFER"},
+      {"FELUCCA", "LEO KUROSHITA"},
       {"FONT", "TERMINUS, D.ZHEKOV"}, {"DOCK", "JOAKIM ERIKSSON"}};
-  for (int i = 0; i < 7; i++) {
+  for (int i = 0; i < 6; i++) {
     text(6, 28 + i * 16, WHO[i][0], i ? th->dim : th->accent, FONT_SMALL);
     text(86, 28 + i * 16, WHO[i][1], i ? th->text : th->dim, FONT_SMALL);
   }
