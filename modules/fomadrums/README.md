@@ -7,7 +7,13 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   voices), and the sampled kits installed (below). Velocity plays through.
 * **Patterns:** 16 of 16 steps, each with its own velocity (1-127: darker is softer, a white cap from 112), ratchets
   (2/3/4), probability (100..13 %), TUNE / DECAY locks and a second sound, drawn as the cell's lower half (PATTERN has
-  three pages of knobs, SEL or KNOB BANK turns them: the step, its chance and locks, its second sound). Patterns 1-6 hold presets: HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA.
+  three pages of knobs, SEL or KNOB BANK turns them: the step, its chance and locks, its second sound and ratchet; NOTE
+  REPEAT on the SMK-37 steps through the ratchets too). Patterns 1-6 hold presets: HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA.
+* **Duplicate** (ARP): puts the pattern, whole, in the next empty one and goes there, so you can change a few steps and
+  keep the first. Nothing is ever written over: ALL 16 USED when there is no empty one (a pattern that is in the song
+  counts as used). Playing, the duplicate takes over when the bar ends. On SONG it duplicates the chosen part's pattern
+  and adds a part that plays it right after, as many times. While a song plays, on any other page, the song goes on as it
+  was and the screen says which pattern is new.
 * **Effects:** FOMAJAM's delay (32k samples), reverb, chorus, sidechain pump, filter and drive.
 * **SMK-37 pads:** on PATTERN they add and remove the selected track's 16 steps (on a dock without the pads' colors teal, the playhead amber).
   Elsewhere the bottom row plays tracks 1-8 with velocity and the top row selects a track. The pads have the

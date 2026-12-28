@@ -175,6 +175,46 @@ def levels():
           "each drum's peak re the other kits': " + " ".join(f"{v} {r:.2f}" for v, r in off.items()))
 
 
+def duplicates():
+    """DUPLICATE (ARP): the pattern whole in the next empty one; on SONG a part too; playing, no jump; nothing overwritten"""
+    banks = OUT / "fomadrums-banks9.bin"
+    press = lambda t, b: f"T {t}\nB {b}\nb {b}\n"
+    size, msize = 5 * 8 * 16, 2 * 8 * 16
+    def of(p):                                                                     # all that pattern p (from 1) has
+        d = song_of(banks)
+        return d[PATS + size * (p - 1):PATS + size * p] + d[PATS + 16 * size + msize * (p - 1):PATS + 16 * size + msize * p]
+    def go(board, script):
+        banks.unlink(missing_ok=True)
+        pads, x = run("dup", board, script, None, banks)
+        return song_of(banks)[10], pads, x                                         # the pattern in use, from 0
+    for board in ("smkrgb", "fm1"):
+        at, _, _ = go(board, press(100, 11) + press(200, 10) + "T 300\nSHOT dup\n" + press(400, 9) + "T 1900\n")
+        check(f"duplicate {board}", at == 6 and of(7) == of(1) and any(of(7)), f"P1 is in P7, the first empty one, and that is in use (P{at + 1})")
+    at, _, _ = go("smkrgb", press(100, 11) + press(200, 10) + press(300, 10) + press(600, 9) + "T 2100\n")
+    check("duplicate twice", of(8) == of(7) == of(1), "again: P8, P1 as it was")
+    at, _, _ = go("smkrgb", press(100, 11) + press(200, 10) + "T 300\nP 1 100\n" + press(400, 9) + "T 1900\n")
+    check("duplicate, then change", of(7) != of(1) and at == 6, "a step more in P7 isn't in P1")
+    at, _, _ = go("smkrgb", press(100, 11) + "".join(press(200 + 60 * i, 10) for i in range(12)) + "T 950\nSHOT full\n" + press(1000, 9) + "T 2500\n")
+    check("duplicate, full", at == 15 and all(of(p) == of(1) for p in range(7, 17)) and of(2) != of(1), "all 16 taken: no more, nothing written over")
+    # playing: the same sound on, bar after bar, as without it
+    play = "T 50\nE 1 200\nT 60\nE 1 200\n" + press(100, 11) + press(1000, 12)
+    _, _, x = go("smkrgb", play + "T 6000\n" + press(6010, 12) + press(6100, 9) + "T 7600\n")
+    at, _, y = go("smkrgb", play + press(1500, 10) + "T 6000\n" + press(6010, 12) + press(6100, 9) + "T 7600\n")
+    n = int(5.9 * 44100)
+    check("duplicate, playing", at == 6 and list(x[:n]) == list(y[:n]), f"the duplicate (P{at + 1}) takes over at the bar's end and nothing is heard of it")
+    # on SONG: parts 1 1 3 2, the second part (P3) duplicated: P7 after it, as many times
+    song = "T 50\nE 1 200\nT 60\nE 1 200\n" + press(100, 11) + press(150, 11) + "".join(f"T {300 + 100 * i}\nP {q - 1} 100\n" for i, q in enumerate((1, 1, 3, 2)))
+    go("smkrgb", song + "T 700\nE 2 -9\nT 750\nE 2 1\nT 780\nE 4 2\n" + press(800, 10) + "T 850\nSHOT dupsong\n" + press(900, 9) + "T 2400\n")
+    check("duplicate on SONG", parts_of(banks)[0] == [(1, 2), (3, 3), (7, 3), (2, 1)] and of(7) == of(3), f"parts {parts_of(banks)[0]}")
+    # while the song plays, from another page: the song stays on its way
+    go("smkrgb", song + press(900, 11) + "T 950\nB 11\nb 11\n" + press(1000, 12) + press(1300, 11) + press(1500, 10) + press(5000, 12) + press(5100, 9) + "T 6700\n")
+    check("duplicate in a song", parts_of(banks)[0] == [(1, 2), (3, 1), (2, 1)] and any(of(7)), f"the song's parts as they were {parts_of(banks)[0]}")
+    # the ratchet's knob, by the second sound's
+    for board, hit in (("smkrgb", "P 0 100\n"), ("fm1", "")):
+        go(board, press(100, 11) + press(200, 3) + press(300, 3) + "T 400\nE 5 2\nT 500\nSHOT ratchet\n" + press(600, 9) + "T 2100\n")
+        check(f"ratchet's knob {board}", song_of(banks)[PATS + 8 * 16] >> 3 & 7 == 2, "KNOB4 of PATTERN's third page: X3")
+
+
 def whole_kits():
     """< >: a kit on all eight tracks at once"""
     kits, banks = [make_kit(), make_break()], OUT / "fomadrums-banks4.bin"
@@ -593,6 +633,7 @@ def main():
     _, y = run("efm", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 4\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
     check("kit hidden", x == y, "without the pack MACHINE stops at EFM (the kit isn't there)")
     levels()
+    duplicates()
     whole_kits()
     breaks()
     layers()

@@ -19,8 +19,10 @@
  *   SELECT     picks the track        PRESETS    picks the pattern (playing: the one it rests on, when the one playing ends)
  *   ALGORITHM  sets the tempo         PLAY / REC / SAVE / OCT- OCT+
  *   ENV        clears the pattern after asking (OCT+ answers yes, OCT- no, for every question)
- *   ARP        on PATTERN, sets the cursor's step's ratchet: x1 x2 x3 x4 x6 x8
- * The SMK-37's buttons are FOMAJAM's SMK-37 ones: PATCH the sound, PARA the mix, NOTE REPEAT the ratchet.
+ *   ARP        DUPLICATE: the pattern again in the next empty one, which is then the one in use; on SONG, a part more
+ *              that plays it
+ * The SMK-37's buttons are FOMAJAM's SMK-37 ones: PATCH the sound, PARA the mix, and NOTE REPEAT on PATTERN the
+ * cursor's step's ratchet: x1 x2 x3 x4 x6 x8 (a knob too, by the second sound's).
  *
  * The sound is in engine.c, drums.c and voices.c; the colors are in themes.h. */
 #include "groove.h"
@@ -44,10 +46,9 @@ enum { PG_PATTERN,
        PAGES };
 static const char *const PAGE_NAME[PAGES] = {"PATTERN", "SOUND", "MIX", "FX", "GLOBAL", "SCOPE", "MIDI IN", "SONG"};
 /* the buttons by what they do. The SMK-37's labels differ (FOMAJAM's SMK-37 build): PATCH (the host's HOME) opens
- * the sound, PARA (EDIT) the mix, NOTE REPEAT (LFO) sets a ratchet */
+ * the sound, PARA (EDIT) the mix, NOTE REPEAT (LFO) sets a ratchet (on an FM-1 LFO is the next kit) */
 #define B_SOUND (board_smk ? BTN_HOME : BTN_EDIT)
 #define B_MIX (board_smk ? BTN_EDIT : BTN_HOME)
-#define B_RATCHET (board_smk ? BTN_LFO : BTN_ARP)
 static int page_btn(int p) { return p == PG_PATTERN || p == PG_SONG ? BTN_SEQ : p == PG_SOUND ? B_SOUND : p == PG_FX ? BTN_FX : p == PG_GLOBAL ? BTN_GLO : B_MIX; }
 
 static int song_rec; /* REC on SONG: what is played becomes the song */
@@ -74,6 +75,7 @@ enum { F_NUM,
        F_LOCK,
        F_LOCKSEMI,
        F_TIMES,
+       F_RATCHET,
        F_END,
        F_NONE };
 enum { P_TUNE,
@@ -92,6 +94,7 @@ enum { P_TUNE,
        P_STPROB, /* the cursor's step: its chance, its locks */
        P_LTUNE,
        P_LDECAY,
+       P_STRAT, /* and its ratchet */
        P_MUTE,
        P_DRIVE,
        P_BPM,
@@ -144,6 +147,7 @@ static const struct {
     [P_STPROB] = {"PROB", 0, PROBS - 1, F_PROB},
     [P_LTUNE] = {"TUNE", 0, 127, F_LOCKSEMI}, /* 0: no lock (the track's) */
     [P_LDECAY] = {"DECAY", 0, 127, F_LOCK},
+    [P_STRAT] = {"RATCHET", 0, RATCHETS - 1, F_RATCHET},
     [P_MUTE] = {"MUTE", 0, 1, F_ONOFF},
     [P_DRIVE] = {"DRIVE", 0, 127, F_NUM},
     [P_BPM] = {"BPM", 40, 250, F_NUM},
@@ -237,7 +241,7 @@ static const char *subpage_name(int i) { /* the tabs on the SOUND, FX and GLOBAL
 
 static void pick_knobs(int *k) {
   static const uint8_t DRUM_STEP[4] = {P_STEP, P_STVOICE, P_STVEL, P_MACHINE};
-  static const uint8_t DRUM_LAYER[4] = {P_STEP, P_STVOICE2, P_STVEL2, P_NONE};
+  static const uint8_t DRUM_LAYER[4] = {P_STEP, P_STVOICE2, P_STVEL2, P_STRAT};
   static const uint8_t DRUM_LOCK[4] = {P_STEP, P_STPROB, P_LTUNE, P_LDECAY};
   static const uint8_t DRUM_KIT[4] = {P_KIT, P_MACHINE, P_DRUM, P_LEVEL};
   static const uint8_t DRUM_PLAY[4] = {P_TUNE, P_DECAY, P_TONE, P_LEVEL};
@@ -359,6 +363,8 @@ static int pget(int id) {
       return pat()->ltune[track][cursor];
     case P_LDECAY:
       return pat()->ldecay[track][cursor];
+    case P_STRAT:
+      return (pat()->flag[track][cursor] & STEP_RAT) >> RAT_SHIFT;
     case P_MUTE:
       return song.mute >> track & 1;
     case P_PART:
@@ -486,6 +492,12 @@ static void pset(int id, int v) {
       step_on(p, track, cursor);
     }
     (id == P_STPROB ? p->prob : id == P_LTUNE ? p->ltune : p->ldecay)[track][cursor] = (uint8_t)v;
+  } else if (id == P_STRAT) {
+    if (v) {
+      step_on(pat(), track, cursor);
+    }
+    uint8_t *f = &pat()->flag[track][cursor];
+    *f = (uint8_t)((*f & ~STEP_RAT) | v << RAT_SHIFT);
   } else if (id == P_STVOICE) {
     if (v < 0) {
       step_clear(pat(), track, cursor);
@@ -553,6 +565,10 @@ static void pformat(int id, int v, char *out) {
       }
       out[0] = 'X';
       format_int(out + 1, v);
+      return;
+    case F_RATCHET:
+      out[0] = 'X';
+      format_int(out + 1, RATCHET[v & 7]);
       return;
     case F_END:
       s = v ? "STOP" : "LOOP";
@@ -2651,7 +2667,8 @@ static void leds(void) {
     led_button(page_btn(i), page_btn(i) == page_btn(page));
   }
   led_button(BTN_ENV, ask_until != 0);
-  led_button(B_RATCHET, page == PG_PATTERN && (pat()->flag[track][cursor] & (STEP_ON | STEP_RAT)) > STEP_ON);
+  led_button(BTN_ARP, 0);
+  led_button(BTN_LFO, board_smk && page == PG_PATTERN && (pat()->flag[track][cursor] & (STEP_ON | STEP_RAT)) > STEP_ON);
   led_button(BTN_SEL, subpages() > 1 && sub);
   led_button(BTN_PLAY, playing && (play_step & 3) != 3);
   led_button(BTN_REC, page == PG_SONG ? song_rec : rec);
@@ -2674,8 +2691,54 @@ static void next_tab(void) { /* the page's next page of knobs */
   } else if (page == PG_FX) {
     draw_fx();
   } else if (page == PG_PATTERN) {
-    toast(sub == 2 ? "SECOND SOUND" : sub ? "PROB TUNE DECAY" : "STEP KNOBS");
+    toast(sub == 2 ? "2ND SOUND" : sub ? "PROB TUNE DECAY" : "STEP KNOBS");
   }
+}
+
+/* DUPLICATE: the pattern on screen (on SONG: the part's), whole, in the next empty one, so nothing is written over. It is
+ * the one in use then, to be changed: stopped, now; playing, when this one ends, so nothing is heard of it. While the
+ * song plays it stays on its way. On SONG a part that plays the new one comes after the part chosen, as many times */
+static void duplicate(void) {
+  int from = page == PG_SONG ? pget(P_PPAT) : shown(), n = song_parts(), to = -1;
+  if (!pattern_used(from)) {
+    toast("NO STEPS");
+    return;
+  }
+  if (page == PG_SONG && n >= PARTS) {
+    toast("SONG IS FULL");
+    return;
+  }
+  for (int i = 1; i < PATTERNS && to < 0; i++) { /* (one in the song is taken, though it is empty: a bar's rest) */
+    int p = (from + i) % PATTERNS, in = playing && p == cur_pattern;
+    for (int k = 0; k < n; k++) {
+      in |= song.part[k].pat == p + 1;
+    }
+    to = in || pattern_used(p) ? -1 : p;
+  }
+  if (to < 0) {
+    toast("ALL 16 USED");
+    return;
+  }
+  const uint8_t *a = (const uint8_t *)&song.pat[from], *am = (const uint8_t *)&song.more[from];
+  uint8_t *b = (uint8_t *)&song.pat[to], *bm = (uint8_t *)&song.more[to];
+  for (unsigned i = 0; i < sizeof(more_t); i++) { /* (first: the steps come on whole) */
+    bm[i] = am[i];
+  }
+  for (unsigned i = 0; i < sizeof(pattern_t); i++) {
+    b[i] = a[i];
+  }
+  dirty = 1;
+  if (page == PG_SONG) {
+    if (n && part_add(row + 1, to, song.part[row].times)) {
+      row_to(row + 1);
+    }
+    song_show();
+  } else if (!(playing && song_on)) {
+    set_pattern(to);
+  }
+  char s[16] = "NEW: P"; /* (11 letters fit beside PATTERN; where it isn't on screen next, which one it is) */
+  format_int(s + 6, to + 1);
+  toast(page != PG_SONG && playing && song_on ? s : "DUPLICATED");
 }
 
 /* a page's own button: the page, and, pressed again, its next tab */
@@ -2773,21 +2836,17 @@ void loop(void) {
     toast("CLEAR? OCT+");
     toast_until = ask_until;
   }
-  if (button_pressed(B_RATCHET) && page == PG_PATTERN) { /* the cursor's step: its ratchet, x1 .. x8, round */
-    uint8_t *f = &pat()->flag[track][cursor];
-    int r = ((*f & STEP_RAT) >> RAT_SHIFT) + 1;
-    r = r >= RATCHETS ? 0 : r;
-    if (!(*f & STEP_ON)) { /* on a rest: the step comes on with the track's voice */
-      pat()->val[track][cursor] = song.track[track].voice;
-      *f |= STEP_ON;
-      r = 1;
-    }
-    *f = (uint8_t)((*f & ~STEP_RAT) | r << RAT_SHIFT);
+  if (button_pressed(BTN_ARP)) {
+    duplicate();
+  }
+  if (board_smk && button_pressed(BTN_LFO) && page == PG_PATTERN) { /* NOTE REPEAT: the cursor's step's ratchet, x1 .. x8, round */
+    int v = pget(P_STRAT) + 1, rest = !(pat()->flag[track][cursor] & STEP_ON);
     char m[16] = "RATCHET X";
-    format_int(m + 9, RATCHET[r]);
+    v = rest ? 1 : v >= RATCHETS ? 0 : v; /* on a rest: the step comes on with the track's voice */
+    pset(P_STRAT, v);
+    changed(P_STRAT);
+    format_int(m + 9, RATCHET[v]);
     toast(m);
-    draw_cell(track, cursor);
-    dirty = 1;
   }
   if (button_pressed(BTN_SEL) || button_pressed(BTN_KNOB_BANK)) { /* KNOB BANK: the SMK-37's */
     if (page == PG_SONG) {
