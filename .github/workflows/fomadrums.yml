@@ -25,5 +25,5 @@ jobs:
         python3 tools/hbmod.py modules/fomadrums
         base64 -w 160 build/modules/fomadrums.dock | sed 's/^/MAIN64 /'
         cp /tmp/rgb.dock build/modules/fomadrums.dock
-      test: pip install -q numpy && python3 tests/fomadrums_check.py && node tests/fomadrums_chop.mjs   # (numpy: fomakit.py)
+      test: pip install -q numpy && python3 tests/fomadrums_check.py && node tests/fomadrums_kitmaker.mjs   # (numpy: fomakit.py)
       packages: build/modules/fom*.dock

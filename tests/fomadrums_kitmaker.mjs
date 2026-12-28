@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// modules/fomadrums/chop/kit.js on node: its kits against fomakit.py and hbmod.py --pack, byte for byte; the names of a
-// .zip kit's samples; and reading the .zip.      node tests/fomadrums_chop.mjs        (python3 with numpy)
+// modules/fomadrums/kitmaker/kit.js on node: its kits against fomakit.py and hbmod.py --pack, byte for byte; the names of a
+// .zip kit's samples; and reading the .zip.      node tests/fomadrums_kitmaker.mjs        (python3 with numpy)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bank, bounds, clean, decode, dock, drumOf, encode, findHits, resample, unzip } from "../modules/fomadrums/chop/kit.js";
+import { bank, bounds, clean, decode, dock, drumOf, encode, guess, resample, unzip } from "../modules/fomadrums/kitmaker/kit.js";
 
 let failed = 0;
 const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
 const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-const root = new URL("..", import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), "chop-"));
+const root = new URL("..", import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), "kitmaker-"));
 
 const RATE = 22050, wave = (n, f) => Int32Array.from({ length: n }, (_, i) => Math.round(20000 * Math.exp(-i / (n / 5)) * Math.sin(i * f * (1 + 40 / (i + 60)))));
 const sounds = [["KICK", "BD", wave(5001, 0.02)], ["SNARE", "SD", wave(4000, 0.4)], ["SHAKER", "CH", wave(901, 1.9)], ["CRASH", "CY", wave(9000, 1.3)]];
@@ -67,10 +67,8 @@ ok(await unzip(new Uint8Array(100)).then(() => false, (e) => /not a .zip/.test(e
 const one = new Float32Array(1000);
 one.fill(0.5, 300, 600);
 ok(eq(bounds(one), [284, 600]), "a one-shot without its silence");
-const beat = new Float32Array(44100);
-for (const at of [2000, 13000, 24000, 35000]) for (let i = 0; i < 6000; i++) beat[at + i] += Math.exp(-i / 900) * Math.sin(i * 0.3);
-const hits = findHits(beat, 44100);
-ok(hits.length === 4 && hits.every((h, i) => Math.abs(h - [2000, 13000, 24000, 35000][i]) < 300), `four hits are found (${hits.join()})`);
+const low = Float32Array.from({ length: 9000 }, (_, i) => Math.sin(i * 0.008) * Math.exp(-i / 4000)), high = low.map((v, i) => Math.sin(i * 1.9) * 0.4 * Math.exp(-i / 900));
+ok(guess([high, low], 44100, ["BD", "CH"]).map((g) => `${g.voice}${g.i}`).join() === "BD1,CH0", "a low sound is guessed the kick, a bright one the hat");
 rmSync(dir, { recursive: true });
 console.log(failed ? `${failed} FAILED` : "all ok");
 process.exit(failed ? 1 : 0);

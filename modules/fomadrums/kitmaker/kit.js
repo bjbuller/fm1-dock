@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// FOMADRUMS kits in the browser: slices of a sound -> the bank a data pack holds -> its .dock, byte for byte what
-// fomakit.py and tools/hbmod.py --pack make of the same samples (tests/fomadrums_chop.mjs). No DOM in here.
+// FOMADRUMS kits in the browser: samples -> the bank a data pack holds -> its .dock, byte for byte what
+// fomakit.py and tools/hbmod.py --pack make of the same samples (tests/fomadrums_kitmaker.mjs). No DOM in here.
 import { crc32 } from "../../../docs/dock.js";
 
 export const VOICES = ["BD", "BD2", "SD", "SD2", "RS", "CP", "LT", "MT", "HT", "CH", "OH", "CY", "RD", "CB", "CB2", "TB",
@@ -31,15 +31,12 @@ export function resample(x, rate, to) {
   return out;
 }
 
-// a pad's sound, -1..1: the slice, backwards, shortened, at its rate; 0.4 ms in, and out 3 ms or `fade` of its length
-export function render(slice, rate, { to = 22050, reverse = false, length = 1, fade = 0 } = {}) {
-  let x = resample(slice, rate, to);
-  if (reverse) x.reverse();
-  x = x.slice(0, Math.max(2, Math.round(x.length * length)));
-  const up = Math.min(x.length, Math.floor(to * 0.0004)), down = Math.min(x.length, Math.max(Math.floor(to * 0.003), Math.floor(x.length * fade)));
-  for (let i = 0; i < up; i++) x[i] *= i / up;
-  for (let i = 0; i < down; i++) x[x.length - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / down);
-  return x;
+// a drum's sound, -1..1, at its rate; 0.4 ms in and 3 ms out against clicks
+export function render(x, rate, to = 22050) {
+  const y = resample(x, rate, to), up = Math.min(y.length, Math.floor(to * 0.0004)), down = Math.min(y.length, Math.floor(to * 0.003));
+  for (let i = 0; i < up; i++) y[i] *= i / up;
+  for (let i = 0; i < down; i++) y[y.length - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / down);
+  return y;
 }
 export const peakOf = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
@@ -95,7 +92,7 @@ export const clean = (s, n) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0
 export function bank(name, samples) {
   const kit = clean(name, 8);
   if (!kit) throw new Error("The kit needs a name (letters and numbers).");
-  if (!samples.length) throw new Error("Put at least one slice on a pad first.");
+  if (!samples.length) throw new Error("Put at least one sample on a drum first.");
   if (new Set(samples.map((s) => s.voice)).size !== samples.length) throw new Error("two samples on one voice");
   let at = 20 + 20 * samples.length;
   const b = new Uint8Array(at + samples.reduce((n, s) => n + s.enc.data.length, 0)), v = new DataView(b.buffer);
@@ -132,58 +129,23 @@ export function dock(packName, data, version = 1) {
   sum.set(b.subarray(0, 76));
   sum.set(data, 76);
   v.setUint32(76, crc32(sum), true);
-  if (b.length > PACK_MAX) throw new Error(`The kit is ${Math.ceil(b.length / 1024)} KB. The most is 272 KB: use a lower quality or shorter slices.`);
+  if (b.length > PACK_MAX) throw new Error(`The kit is ${Math.ceil(b.length / 1024)} KB. The most is 272 KB: use a lower quality or shorter samples.`);
   return b;
 }
 export const slotName = (k) => (k > 1 ? `FOMAKIT${k}` : "FOMAKIT");
 
-// where hits start: the rise of the level in 5 ms steps, low and high apart. sensitivity 0..1. -> sample positions
-export function findHits(x, rate, sensitivity = 0.5) {
-  const hop = Math.round(rate * 0.005), n = Math.floor(x.length / hop);
-  if (n < 4) return [0];
-  const lo = new Float32Array(n), hi = new Float32Array(n), a = 1 - Math.exp((-2 * Math.PI * 200) / rate);
-  let y = 0;
-  for (let i = 0; i < n; i++) {
-    let sl = 0, sh = 0;
-    for (let k = i * hop; k < (i + 1) * hop; k++) { y += a * (x[k] - y); sl += y * y; sh += (x[k] - y) ** 2; }
-    lo[i] = Math.sqrt(sl / hop); hi[i] = Math.sqrt(sh / hop);
-  }
-  const rise = new Float32Array(n), top = [lo, hi].map((e) => Math.max(1e-5, e.reduce((m, v) => Math.max(m, v), 0)));
-  for (let i = 0; i < n; i++)
-    [lo, hi].forEach((e, b) => {
-      const was = i ? Math.max(e[i - 1], i > 1 ? e[i - 2] : 0) : 0;
-      rise[i] += Math.max(0, e[i] - 1.15 * was) / top[b];
-    });
-  const need = 0.45 * Math.pow(0.06, sensitivity), gap = Math.round(0.055 * rate / hop), out = [];
-  for (let i = 0; i < n; i++) {
-    if (rise[i] < need || (i && rise[i] < rise[i - 1]) || (i + 1 < n && rise[i + 1] > rise[i])) continue;
-    if (out.length && i - out[out.length - 1].i < gap) { if (rise[i] > 2 * out[out.length - 1].r) out[out.length - 1] = { i, r: rise[i] }; continue; }
-    out.push({ i, r: rise[i] });
-  }
-  return out.map(({ i }) => {                        // back to where it leaves the quiet before it
-    const from = Math.max(0, (i - 2) * hop), to = Math.min(x.length, (i + 1) * hop);
-    let peak = 0;
-    for (let k = from; k < to; k++) peak = Math.max(peak, Math.abs(x[k]));
-    let before = 0;
-    for (let k = from; k < from + hop; k++) before = Math.max(before, Math.abs(x[k]));
-    const level = Math.max(before * 1.2, peak * 0.15);
-    let k = from + (from ? hop : 0);
-    while (k < to - 1 && Math.abs(x[k]) < level) k++;
-    return Math.max(0, k - Math.round(rate * 0.001));
-  });
-}
-
-// which slice is which drum: [{ i, voice }] of up to eight, by how low, bright, loud and long each is
-export function guess(slices, rate) {
-  const f = slices.map((x) => {
+// which sample is which drum: [{ i, voice }] for the drums in free, by how low, bright, loud and long each is
+export function guess(sounds, rate, free = VOICES) {
+  const f = sounds.map((x) => {
     const m = Math.min(x.length, Math.round(rate * 0.12)), al = 1 - Math.exp((-2 * Math.PI * 150) / rate), ah = 1 - Math.exp((-2 * Math.PI * 5000) / rate);
     let l = 0, h = 0, el = 0, eh = 0, e = 1e-12;
     for (let i = 0; i < m; i++) { l += al * (x[i] - l); h += ah * (x[i] - h); el += l * l; eh += (x[i] - h) ** 2; e += x[i] * x[i]; }
     return { low: el / e, high: eh / e, loud: Math.sqrt(e / Math.max(1, m)), long: x.length / rate };
   });
   const loud = Math.max(...f.map((s) => s.loud)), left = new Set(f.keys()), out = [];
-  const take = (voice, score, floor = -Infinity) => {
-    let best = -1, bs = floor;
+  const take = (voice, score) => {
+    if (!free.includes(voice)) return;
+    let best = -1, bs = -Infinity;
     for (const i of left) { const v = score({ ...f[i], loud: f[i].loud / loud }); if (v > bs) { bs = v; best = i; } }
     if (best >= 0) { left.delete(best); out.push({ i: best, voice }); }
   };
