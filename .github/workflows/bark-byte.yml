@@ -5,6 +5,7 @@ name: bark-byte
 on:
   push:
     paths: ["personal/bark-byte/**", ".github/workflows/bark-byte.yml"]
+    tags: ["bark-byte-v*"]
   workflow_dispatch:
 jobs:
   build:
@@ -16,4 +17,4 @@ jobs:
     with:
       sdk: false
       build: sh personal/bark-byte/build.sh
-      packages: build/bark/*.dock
+      packages: build/bark/bark-byte-*.dock
