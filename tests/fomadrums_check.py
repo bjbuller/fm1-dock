@@ -159,6 +159,22 @@ def make_kit():
     return f"FOMAKIT2={OUT / 'fomadrums-kit.bin'}"
 
 
+def levels():
+    """every machine's drums about as loud as the other machines' same drum (tests/fomadrums_levels.c)"""
+    exe, m = OUT / "fomadrums_levels", SRC / "modules/fomadrums"
+    subprocess.run(["cc", "-O1", "-w", "-fno-builtin", f"-I{SRC}/firmware/dock", f"-I{SRC}/modules/lib", f"-I{m}",
+                    "-o", str(exe), str(SRC / "tests/fomadrums_levels.c"), str(m / "drums.c"), str(m / "voices.c"),
+                    "-lm"], check=True)
+    d = {}
+    for line in subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines():
+        kit, voice, pk, _ = line.split()
+        d.setdefault(voice, {})[kit] = float(pk)
+    off = {v: d[v]["EFM"] / (sum(x := [p for k, p in d[v].items() if k != "EFM"]) / len(x))
+           for v in ("BD", "SD", "RS", "CP", "LT", "MT", "HT", "CH", "OH", "CY", "RD", "CB")}
+    check("EFM's levels", all(0.6 < r < 1.6 for r in off.values()),
+          "each drum's peak re the other kits': " + " ".join(f"{v} {r:.2f}" for v, r in off.items()))
+
+
 def whole_kits():
     """< >: a kit on all eight tracks at once"""
     kits, banks = [make_kit(), make_break()], OUT / "fomadrums-banks4.bin"
@@ -576,6 +592,7 @@ def main():
     _, x = run("top", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 20\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
     _, y = run("efm", "fm1", "T 100\nB 11\nb 11\nT 200\nE 5 4\nT 300\nB 6\nb 6\nT 350\nP 8 127\nT 800\n")
     check("kit hidden", x == y, "without the pack MACHINE stops at EFM (the kit isn't there)")
+    levels()
     whole_kits()
     breaks()
     layers()

@@ -220,21 +220,26 @@ static const dmodel_t MODEL[X_MODELS] = {DM_BDEFM_DEF, DM_XTEFM_DEF, DM_SDEFM_DE
 typedef struct {
     uint8_t model;                                 /* X_* + 1, 0: the kit has no such voice (its neighbour plays) */
     int8_t tune, decay, tone;                      /* added to the model's own */
+    uint16_t trim;                                 /* its level, Q8: Hortator's drums are made to be mixed on its own
+                                                    * faders (its snare 27 dB under this module's others, its tom 9 dB
+                                                    * over); this brings each to where the other kits' same drum is, half
+                                                    * by its peak (drums.h's TARGET), half by its loudest 40 ms
+                                                    * (tests/fomadrums_levels.c) */
 } slot_t;
 static const slot_t KIT[1][V_COUNT] = {
     { /* EFM: the measured FM voices */
-        [V_BD] = {X_BDEFM + 1, 0, 0, 0},
-        [V_SD] = {X_SDEFM + 1, 0, 0, 0},
-        [V_RS] = {X_RSEFM + 1, 0, 0, 0},
-        [V_CP] = {X_CPEFM + 1, 0, 0, 0},
-        [V_LT] = {X_TMEFM + 1, -7, 0, 0},
-        [V_MT] = {X_TMEFM + 1, 0, 0, 0},
-        [V_HT] = {X_TMEFM + 1, 5, 0, 0},
-        [V_CH] = {X_HHEFM + 1, 0, 0, 0},
-        [V_OH] = {X_HHEFM + 1, 0, 45, 0},
-        [V_CY] = {X_CYEFM + 1, 0, 0, 0},
-        [V_RD] = {X_CYEFM + 1, 7, -20, 0},
-        [V_CB] = {X_CBEFM + 1, 0, 0, 0},
+        [V_BD] = {X_BDEFM + 1, 0, 0, 0, 349},
+        [V_SD] = {X_SDEFM + 1, 0, 0, 0, 4416},
+        [V_RS] = {X_RSEFM + 1, 0, 0, 0, 1022},
+        [V_CP] = {X_CPEFM + 1, 0, 0, 0, 1207},
+        [V_LT] = {X_TMEFM + 1, -7, 0, 0, 114},
+        [V_MT] = {X_TMEFM + 1, 0, 0, 0, 112},
+        [V_HT] = {X_TMEFM + 1, 5, 0, 0, 119},
+        [V_CH] = {X_HHEFM + 1, 0, 0, 0, 1450},
+        [V_OH] = {X_HHEFM + 1, 0, 45, 0, 1537},
+        [V_CY] = {X_CYEFM + 1, 0, 0, 0, 960},
+        [V_RD] = {X_CYEFM + 1, 7, -20, 0, 1073},
+        [V_CB] = {X_CBEFM + 1, 0, 0, 0, 265},
     },
 };
 const char *hx_kit_name(int k) { (void)k; return "EFM"; }
@@ -247,7 +252,7 @@ static struct {
     track_t t;
     dvoice_t v;
     uint8_t model, slot;
-    int32_t gain;                                  /* the track's level x the velocity, Q15 */
+    int32_t gain;                                  /* the track's level x the velocity x the slot's trim, Q15 */
     int32_t last;                                  /* its last sample out */
     int32_t tgt;                                   /* the mod wheel's level, Q30 (drums.c) */
     uint32_t at;                                   /* frames since it was struck */
@@ -292,7 +297,7 @@ void hx_hit(int tr, int k, int v, int vel, int tune, int decay, int tone, int ex
         m->trigger(t, dv);
         hv[tr][pick].model = (uint8_t)(s->model - 1);
         hv[tr][pick].slot = (uint8_t)v;
-        hv[tr][pick].gain = vel < 0 ? 0 : vel > 127 ? 32767 : vel * 258;
+        hv[tr][pick].gain = (vel < 0 ? 0 : vel > 127 ? 32767 : vel * 258) * s->trim >> 8;
         hv[tr][pick].fade = 0;
         hv[tr][pick].tgt = 1 << 30;
         hv[tr][pick].at = 0;
@@ -330,7 +335,8 @@ void hx_render(int tr, int32_t *out, uint32_t n)
             x[j] = 0;
         MODEL[hv[tr][i].model].render(&hv[tr][i].t, &hv[tr][i].v, x, n);
         for (j = 0; j < n; j++) {
-            int32_t y = (int32_t)(((int64_t)x[j] * hv[tr][i].gain) >> 15);
+            int32_t y = (int32_t)(((int64_t)(x[j] * 4 + 5) * hv[tr][i].gain) >> 17);   /* (the models round down
+                                                    * three times, ~5/4 of a step: a big trim would make that a DC) */
             if (hv[tr][i].fade) {                  /* a choked open hat: gone in ~10 ms */
                 y = (int32_t)(((int64_t)y * hv[tr][i].fade) >> 15);
                 hv[tr][i].fade -= hv[tr][i].fade >> 6;
