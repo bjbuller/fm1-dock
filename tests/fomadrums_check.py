@@ -362,6 +362,17 @@ def songs():
     banks.unlink(missing_ok=True)
     run("edit", "smk", build + press(800, 1) + "E 3 6\nT 850\nE 4 3\nT 900\nE 2 1\nT 950\n" + press(1000, 0) + press(1100, 9) + "T 2000\n", None, banks)
     check("song edited", parts_of(banks)[0] == [(1, 2), (7, 4), (2, 1)], f"OCT+ a part (PATTERN, TIMES set), OCT- one out: {parts_of(banks)[0]}")
+    # a page's own button again is its next tab, round: FX four times is MASTER (KNOB1 FILTER), SOUND twice MORE (MACHINE),
+    # GLOBAL five times TEMPO again (BPM)
+    for board, sound in (("fm1", 6), ("smk", 8)):
+        banks.unlink(missing_ok=True)
+        s = "".join(press(100 + 60 * i, b) for i, b in enumerate((2, 2, 2, 2))) + "T 400\nE 2 -20\n"
+        s += "".join(press(500 + 60 * i, sound) for i in range(2)) + "T 700\nE 2 -1\n"
+        s += "".join(press(800 + 60 * i, 7) for i in range(5)) + "T 1200\nE 2 5\n" + press(1300, 9)
+        run("tabs", board, "T 50\nE 1 0\n" + s + "T 2200\n", None, banks)
+        d = song_of(banks)
+        got = d[12 + 128 + 5], d[12], d[1]
+        check(f"tabs {board}", got[0] < 64 and got[1] == 0 and got[2] > 120, f"FILTER {got[0]}, track 1's machine {got[1]}, BPM {got[2]}")
     # an FM-1 has no < >: LFO is >, a whole kit on
     banks.unlink(missing_ok=True)
     run("kitfm1", "fm1", press(100, 5) + press(200, 5) + press(300, 9) + "T 1200\nSHOT x\n", None, banks)

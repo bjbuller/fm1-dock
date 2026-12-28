@@ -21,6 +21,10 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   writes each hit to the cursor's step and moves on; hits at once share a step.
 * **One hit, one sound:** a hit by hand within 40 ms of the pattern's own of that sound is one strike with it. A pad's
   bounce (a second strike within 35 ms, or a much softer one within 80) isn't taken.
+* **Tabs:** a page's own button pressed again is its next tab (SOUND, FX, GLOBAL), as HOME goes through SCOPE, MIX and
+  MIDI IN. SEL, or the SMK-37's KNOB BANK, does it too, and turns PATTERN's three pages of knobs.
+* **Songs in a file:** SAVE keeps one song in the dock: the patterns, the sounds, the kits' choice and the SONG page. The
+  dock's page (Presets) and `tools/dock.py bank-get FOMADRUMS -o song.hbk` / `bank-put` put it in a file and back.
 * **Song** (SEQ again on PATTERN): up to 64 parts, each a pattern and how many times it plays: 1 to 99, or HOLD, until
   the player goes on. PLAY there plays the song from the part chosen; at its END it starts over or stops. The knobs are
   PART, PATTERN, TIMES and END; OCT+ adds a part, OCT- takes one out, ENV (CHORD) clears them. PLAY on any other page

@@ -2495,6 +2495,29 @@ static void leds(void) {
   led_button(BTN_RIGHT, 1);
 }
 
+static void next_tab(void) { /* the page's next page of knobs */
+  sub = (sub + 1) % subpages();
+  draw_knobs();
+  if (page == PG_SOUND) {
+    draw_sound();
+  } else if (page == PG_GLOBAL) {
+    draw_global();
+  } else if (page == PG_FX) {
+    draw_fx();
+  } else if (page == PG_PATTERN) {
+    toast(sub == 2 ? "SECOND SOUND" : sub ? "PROB TUNE DECAY" : "STEP KNOBS");
+  }
+}
+
+/* a page's own button: the page, and, pressed again, its next tab */
+static void page_or_tab(int p) {
+  if (page == p) {
+    next_tab();
+  } else {
+    set_page(p);
+  }
+}
+
 void loop(void) {
   static int8_t step_drawn = -1;
   static uint8_t pattern_drawn, playing_drawn;
@@ -2510,17 +2533,17 @@ void loop(void) {
     }
   }
   if (button_pressed(B_SOUND)) {
-    set_page(PG_SOUND);
+    page_or_tab(PG_SOUND);
   }
   if (button_pressed(B_MIX)) { /* SCOPE (play right away), then MIX, then MIDI IN, then SCOPE */
     set_page(page == PG_SCOPE ? PG_MIX : page == PG_MIX ? PG_MIDI
                                                         : PG_SCOPE);
   }
   if (button_pressed(BTN_FX)) {
-    set_page(PG_FX);
+    page_or_tab(PG_FX);
   }
   if (button_pressed(BTN_GLO)) {
-    set_page(PG_GLOBAL);
+    page_or_tab(PG_GLOBAL);
   }
   int answered = 0;                              /* an OCT press that answered a question does not change the octave */
   if (ask_until && ask_what != ASK_CLEAR && (button_pressed(BTN_OCT_UP) || button_pressed(BTN_OCT_DOWN) || (int32_t)(now - ask_until) >= 0)) {
@@ -2584,17 +2607,7 @@ void loop(void) {
     dirty = 1;
   }
   if ((button_pressed(BTN_SEL) || button_pressed(BTN_KNOB_BANK)) && subpages() > 1) { /* KNOB BANK: the SMK-37's */
-    sub = (sub + 1) % subpages();
-    draw_knobs();
-    if (page == PG_SOUND) {
-      draw_sound();
-    } else if (page == PG_GLOBAL) {
-      draw_global();
-    } else if (page == PG_FX) {
-      draw_fx();
-    } else if (page == PG_PATTERN) {
-      toast(sub == 2 ? "SECOND SOUND" : sub ? "PROB TUNE DECAY" : "STEP KNOBS");
-    }
+    next_tab();
   }
   if (button_pressed(BTN_PLAY)) {
     set_playing(!playing);
