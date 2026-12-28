@@ -9,7 +9,8 @@
  *
  *   SEQ        PATTERN  white keys are steps, black keys pick tracks (SEL: the STEP knobs, then the LOCK knobs);
  *                       an SMK-37's pads are the 16 steps
- *   EDIT       SOUND    the track's sound (SEL shows the next page of knobs); the keys play
+ *   EDIT       SOUND    it starts here, on KIT: the eight tracks as pads, each its machine and drum; the first eight
+ *                       white keys play them. EDIT (or SEL) again: the track's sound, two pages; the keys play it
  *   HOME       SCOPE    the output; the keys play. HOME again: MIX (levels; white keys mute tracks, black keys
  *                       pick tracks), and again MIDI IN (what comes in; the keys play). An SMK-37's bottom pads
  *                       play the 8 tracks, its top pads pick them
@@ -50,13 +51,15 @@ static const char *const PAGE_NAME[PAGES] = {"PATTERN", "SOUND", "MIX", "FX", "G
 static int page_btn(int p) { return p == PG_PATTERN || p == PG_SONG ? BTN_SEQ : p == PG_SOUND ? B_SOUND : p == PG_FX ? BTN_FX : p == PG_GLOBAL ? BTN_GLO : B_MIX; }
 
 static int song_rec; /* REC on SONG: what is played becomes the song */
-static int page = PG_SCOPE, sub, track, cursor, rec; /* it starts on SCOPE: the keys play */
+static int page = PG_SOUND, sub, track, cursor, rec; /* it starts on SOUND's KIT */
+static int kit_tab(void) { return page == PG_SOUND && !sub; }
 static const theme_t *th;
 
 /* ---- the knobs: every value is a parameter with a name, a range and a way to show it */
 enum { F_NUM,
        F_SEMI,
        F_MACHINE,
+       F_KIT,
        F_VOICE,
        F_ONOFF,
        F_STEP,
@@ -117,6 +120,8 @@ enum { P_TUNE,
        P_PPAT,
        P_TIMES,
        P_END,
+       P_KIT,  /* KIT: the machine of all eight tracks */
+       P_DRUM, /* and the track's drum: VOICE, and the steps that play it go along */
        P_NONE, /* an empty knob */
        PARAMS };
 static const struct {
@@ -167,6 +172,8 @@ static const struct {
     [P_PPAT] = {"PATTERN", 0, PATTERNS - 1, F_STEP},
     [P_TIMES] = {"TIMES", 0, TIMES, F_TIMES}, /* 0: HOLD */
     [P_END] = {"END", 0, 1, F_END},
+    [P_KIT] = {"KIT", 0, 0, F_KIT},
+    [P_DRUM] = {"DRUM", 0, 0, F_VOICE},
     [P_NONE] = {"", 0, 0, F_NONE},
 };
 
@@ -180,8 +187,8 @@ static int machine_of(int t) { return song.track[t].machine; }
 static int phi(int id) { /* a parameter's highest value */
   int n = id == P_PART ? song_parts() : 0;
   return id == P_PART                       ? (n ? n - 1 : 0)
-         : id == P_MACHINE                  ? machine_count() - 1
-         : id == P_VOICE || is_step_voice(id) ? machine_voices(machine_of(track)) - 1
+         : id == P_MACHINE || id == P_KIT   ? machine_count() - 1
+         : id == P_VOICE || id == P_DRUM || is_step_voice(id) ? machine_voices(machine_of(track)) - 1
                                             : PARAM[id].hi;
 }
 
@@ -217,21 +224,22 @@ static int nearest_voice(int m, int v) { /* the voice of machine m nearest v tha
 static int subpages(void) {
   return page == PG_GLOBAL || page == PG_FX ? 4
          : page == PG_PATTERN               ? 3
-         : page == PG_SOUND                 ? 2
+         : page == PG_SOUND                 ? 3
                                             : 1;
 }
 
 static const char *subpage_name(int i) { /* the tabs on the SOUND, FX and GLOBAL pages */
-  static const char *const DRUM[2] = {"PLAY", "MORE"}, *const GLOBAL[4] = {"TEMPO", "SETUP", "MIDI", "ABOUT"},
+  static const char *const DRUM[3] = {"KIT", "PLAY", "MORE"}, *const GLOBAL[4] = {"TEMPO", "SETUP", "MIDI", "ABOUT"},
                            *const FX[4] = {"SENDS", "SPACE", "MOTION", "MASTER"};
   return page == PG_GLOBAL ? GLOBAL[i & 3] : page == PG_FX ? FX[i & 3]
-                                                           : DRUM[i & 1];
+                                                           : DRUM[i % 3];
 }
 
 static void pick_knobs(int *k) {
   static const uint8_t DRUM_STEP[4] = {P_STEP, P_STVOICE, P_STVEL, P_MACHINE};
   static const uint8_t DRUM_LAYER[4] = {P_STEP, P_STVOICE2, P_STVEL2, P_NONE};
   static const uint8_t DRUM_LOCK[4] = {P_STEP, P_STPROB, P_LTUNE, P_LDECAY};
+  static const uint8_t DRUM_KIT[4] = {P_KIT, P_MACHINE, P_DRUM, P_LEVEL};
   static const uint8_t DRUM_PLAY[4] = {P_TUNE, P_DECAY, P_TONE, P_LEVEL};
   static const uint8_t DRUM_MORE[4] = {P_MACHINE, P_VOICE, P_EXTRA, P_SEND};
   static const uint8_t MIX[4] = {P_LEVEL, P_SEND, P_RSEND, P_MUTE};
@@ -243,7 +251,7 @@ static void pick_knobs(int *k) {
                        : page == PG_FX                    ? FX[sub & 3]
                        : page == PG_GLOBAL                ? GLOBAL[sub & 3]
                        : page == PG_PATTERN               ? (sub == 2 ? DRUM_LAYER : sub ? DRUM_LOCK : DRUM_STEP)
-                                                          : (sub ? DRUM_MORE : DRUM_PLAY);
+                                                          : (sub == 2 ? DRUM_MORE : sub ? DRUM_PLAY : DRUM_KIT);
   for (int i = 0; i < 4; i++) {
     k[i] = src[i];
   }
@@ -324,12 +332,17 @@ static uint8_t *pbyte(int id) { /* the byte behind a parameter, if it is one */
   return 0;
 }
 
+static int whole_kit(void);
 static int pget(int id) {
   uint8_t *b = pbyte(id);
   if (b) {
     return *b;
   }
   switch (id) {
+    case P_KIT: /* -1: they are mixed */
+      return whole_kit();
+    case P_DRUM:
+      return song.track[track].voice;
     case P_STEP:
       return cursor;
     case P_STVEL:
@@ -400,6 +413,26 @@ static void row_to(int r) {
   }
 }
 
+/* the track's drum becomes v, in every pattern: its steps on the old one go along. Steps that were on v already take the
+ * old one, so turning back always brings back what was there. (A break's steps stay on their slices) */
+static void drum_to(int v) {
+  int old = song.track[track].voice;
+  song.track[track].voice = (uint8_t)v;
+  for (int p = 0; p < PATTERNS && machine_kit(machine_of(track)); p++) {
+    for (int s = 0; s < STEPS; s++) {
+      uint8_t *a = &song.pat[p].val[track][s], *b = &song.more[p].two[track][s];
+      int two = step_two(p, track, s);
+      if (song.pat[p].flag[track][s] & STEP_ON) {
+        *a = *a == old ? (uint8_t)v : *a == v ? (uint8_t)old : *a;
+      }
+      if (two == old || two == v) {
+        *b = (uint8_t)((*b & 0xE0) | ((two == old ? v : old) + 1));
+      }
+    }
+  }
+}
+
+static void set_kit(int k);
 static void pset(int id, int v) {
   uint8_t *b = pbyte(id);
   if (b) {
@@ -412,6 +445,13 @@ static void pset(int id, int v) {
       song.track[track].keyed = (uint8_t)!machine_kit(v);
       song.track[track].voice = (uint8_t)nearest_voice(v, song.track[track].voice);
     }
+  } else if (id == P_KIT) {
+    while (v && (machine_empty(v) || !machine_kit(v))) { /* (a fader on an empty slot, or a break: the kit before) */
+      v--;
+    }
+    set_kit(v);
+  } else if (id == P_DRUM) {
+    drum_to(v);
   } else if (id == P_PART) {
     row_to(v);
   } else if (id == P_PPAT) {
@@ -494,6 +534,9 @@ static void pformat(int id, int v, char *out) {
       }
       out[n] = '%', out[n + 1] = 0;
       return;
+    case F_KIT:
+      s = v < 0 ? "MIXED" : machine_name(v);
+      break;
     case F_MACHINE:
       s = machine_name(v);
       break;
@@ -854,9 +897,33 @@ static void draw_tabs(void) { /* a page's pages of knobs, as tabs: SEL moves on 
   }
 }
 
+/* SOUND's KIT: the tracks as pads in their colors, each its machine and its drum; white as it sounds, the one chosen
+ * framed. The SMK-37's pads 1-4 and 5-8 of a row, the first eight white keys */
+static void draw_tile(int t) {
+  int x = 1 + (t & 3) * 60, y = 28 + (t >> 2) * 66, m = machine_of(t);
+  const char *v = voice_name(m, song.track[t].voice);
+  char s[16];
+  rect(x, y, 58, 62, t == track ? th->text : th->bg);
+  rect(x + 3, y + 3, 52, 56, flash_until[t] ? th->text : tcolor(t));
+  format_int(s, t + 1);
+  text(x + 6, y + 5, s, th->bg, FONT_SMALL);
+  const char *name = text_width(machine_name(m), FONT_SMALL) > 32 ? machine_label(m) : machine_name(m);
+  text(x + 52 - text_width(name, FONT_SMALL), y + 5, name, th->bg, FONT_SMALL);
+  int big = text_width(v, FONT_BIG) <= 50;
+  int i = append(s, 0, v);
+  while (!big && text_width(s, FONT_SMALL) > 52) {
+    s[--i] = 0;
+  }
+  text_center(x, 58, y + (big ? 24 : 33), s, th->bg, big ? FONT_BIG : FONT_SMALL);
+}
+
 static void draw_sound(void) {
   rect(0, BODY_Y, SCREEN_W, BODY_H, th->bg);
-  { /* the machine, the voice, and how it rings */
+  if (!sub) {
+    for (int t = 0; t < TRACKS; t++) {
+      draw_tile(t);
+    }
+  } else { /* the machine, the voice, and how it rings */
     uint8_t h[224];
     int v = song.track[track].voice, x = text(8, 30, machine_name(machine_of(track)), th->track[track], FONT_BIG);
     text(x + 10, 30, voice_name(machine_of(track), v), voice_color(track, v), FONT_BIG);
@@ -1328,6 +1395,9 @@ static void set_track(int t) {
   } else if (page == PG_MIX) {
     draw_label(old);
     draw_label(t);
+  } else if (kit_tab()) {
+    draw_tile(old);
+    draw_tile(t);
   } else if (page == PG_SOUND) {
     draw_sound();
   }
@@ -1336,7 +1406,7 @@ static void set_track(int t) {
 
 static void changed(int id) { /* a parameter changed: show it where it shows */
   dirty = 1;
-  cc_send(id);
+  cc_send(id == P_DRUM ? P_VOICE : id);
   if (id == P_THEME) {
     draw_all();
     return;
@@ -1350,10 +1420,10 @@ static void changed(int id) { /* a parameter changed: show it where it shows */
   if (id == P_BPM || id == P_SYNC) {
     draw_transport();
   }
-  if (id == P_MACHINE || id == P_VOICE || is_step_voice(id)) {
+  if (id == P_MACHINE || id == P_VOICE || id == P_KIT || id == P_DRUM || is_step_voice(id)) {
     draw_track_chip();
   }
-  if (id == P_MACHINE) { /* another machine: other values for the controller */
+  if (id == P_MACHINE || id == P_KIT) { /* another machine: other values for the controller */
     cc_dump();
   }
   if (page == PG_PATTERN) {
@@ -1368,6 +1438,12 @@ static void changed(int id) { /* a parameter changed: show it where it shows */
     draw_strip(track);
   } else if (page == PG_FX) {
     draw_fx();
+  } else if (kit_tab()) {
+    if (id == P_KIT) {
+      draw_sound();
+    } else if (id == P_MACHINE || id == P_VOICE || id == P_DRUM || id == P_MUTE) {
+      draw_tile(track);
+    }
   } else if (page == PG_SOUND || page == PG_GLOBAL) {
     if (id != P_LEVEL && id != P_SEND && id != P_DRIVE) {
       draw_body();
@@ -1377,7 +1453,7 @@ static void changed(int id) { /* a parameter changed: show it where it shows */
     draw_song();
     draw_transport();
   }
-  if (id == P_STEP || (id >= P_PART && id <= P_END) || id == P_MACHINE || id == P_VOICE || is_step_voice(id)) { /* the other knobs show this step, this machine */
+  if (id == P_STEP || (id >= P_PART && id <= P_END) || id == P_MACHINE || id == P_VOICE || id == P_KIT || id == P_DRUM || is_step_voice(id)) { /* the other knobs show this step, this machine */
     draw_knobs();
   } else {
     for (int k = 0; k < 4; k++) {
@@ -1400,13 +1476,18 @@ static int accel(int e, int32_t detents) {
                                           : 1);
 }
 
+static void pick_kit(int d);
 static void turn(int id, int e) {
   int d = encoder(e);
   if (!d || id == P_NONE) {
     return;
   }
+  if (id == P_KIT) { /* as < > */
+    pick_kit(d > 0 ? 1 : -1);
+    return;
+  }
   int lo = plo(id), hi = phi(id), v = pget(id);
-  if (id == P_VOICE || is_step_voice(id)) { /* one voice a detent, past the ones this machine has none of */
+  if (id == P_VOICE || id == P_DRUM || is_step_voice(id)) { /* one voice a detent, past the ones this machine has none of */
     int m = machine_of(track), n = v > hi ? hi + 1 : v;
     lo = is_step_voice(id) ? -1 : 0;
     if (v < 0 && d > 0) { /* from a rest: the track's voice, or the nearest one this machine has */
@@ -1442,6 +1523,9 @@ static void turn(int id, int e) {
   if (n != v) {
     pset(id, n);
     changed(id);
+    if (id == P_MACHINE && kit_tab()) { /* heard at once, as a DRUM is */
+      live_on(track, song.track[track].voice, 100);
+    }
   }
 }
 
@@ -1626,7 +1710,7 @@ static void keys_play(void) {
  * steps of the track chosen, as the white keys are; elsewhere (and recording) the bottom row plays tracks 1..8 with
  * the pad's velocity, and the top row picks the track. With a kit of one sample a key (a break's slices) on the track
  * chosen all 16 play it, 1..8 the top row, 9..16 the bottom one, until another track is chosen (SELECT) */
-static int pads_slices(void) { return !machine_kit(machine_of(track)); }
+static int pads_slices(void) { return !kit_tab() && !machine_kit(machine_of(track)); }
 
 /* ---- the song, by hand */
 static uint32_t ask_until;  /* a question is up (clear the pattern?) until then: OCT+ yes, OCT- no */
@@ -1814,6 +1898,19 @@ static void song_watch(void) {
   }
 }
 
+static void lane(int who, int t, int vel) { /* KIT: a track's drum, played and chosen */
+  set_track(t);
+  play(t, song.track[t].voice, vel);
+  hold(who, t, song.track[t].voice, vel);
+}
+static void keys_kit(void) { /* the first eight white keys are the tracks */
+  for (int k = 0; k < KEY_COUNT; k++) {
+    if (key_pressed(k) && white_of[k] >= 0 && white_of[k] < TRACKS) {
+      lane(1 + k, white_of[k], key_velocity(k));
+    }
+  }
+}
+
 static void pads(void) {
   for (int p = 0; p < PAD_COUNT; p++) {
     if (!pad_pressed(p)) {
@@ -1830,6 +1927,8 @@ static void pads(void) {
         play(track, p, pad_velocity(p));
         hold(1 + KEY_COUNT + p, track, p, pad_velocity(p));
       }
+    } else if (kit_tab() && p >= 8) {
+      lane(1 + KEY_COUNT + p, p - 8, pad_velocity(p));
     } else if (p >= 8) {
       play(p - 8, song.track[p - 8].voice, pad_velocity(p));
       hold(1 + KEY_COUNT + p, p - 8, song.track[p - 8].voice, pad_velocity(p));
@@ -1991,6 +2090,8 @@ static void cc_in(int ch, int t, int cc, int val) { /* t: the track it is for, o
         draw_row(other);
       } else if (page == PG_MIX) {
         draw_strip(other);
+      } else if (kit_tab()) {
+        draw_tile(other);
       } else if (page == PG_FX && !sub) {
         draw_fx();
       }
@@ -2229,18 +2330,13 @@ static void default_song(void) {
 /* < >: a whole kit on the eight tracks, the one before or after; between the last and the first, the mix of machines
  * there was. The steps stay: every drum kit has the same voices */
 static uint8_t mixed[TRACKS], mixed_known;
-static void pick_kit(int d) {
-  int n = machine_count(), k = whole_kit();
-  if (k < 0) { /* (kept, to come back to) */
+static void set_kit(int k) { /* -1: the mix there was */
+  if (whole_kit() < 0) { /* (kept, to come back to) */
     for (int t = 0; t < TRACKS; t++) {
       mixed[t] = (uint8_t)machine_of(t);
     }
     mixed_known = 1;
   }
-  do {
-    k += d;
-    k = k < -1 ? n - 1 : k >= n ? -1 : k;
-  } while (k >= 0 && (machine_empty(k) || !machine_kit(k)));
   for (int t = 0; t < TRACKS; t++) {
     track_t *q = &song.track[t];
     int was = machine_kit(q->machine);
@@ -2248,6 +2344,14 @@ static void pick_kit(int d) {
     q->keyed = (uint8_t)!machine_kit(q->machine);
     q->voice = (uint8_t)nearest_voice(q->machine, was || q->keyed ? q->voice : KIT_VOICE[t]);
   }
+}
+static void pick_kit(int d) {
+  int n = machine_count(), k = whole_kit();
+  do {
+    k += d;
+    k = k < -1 ? n - 1 : k >= n ? -1 : k;
+  } while (k >= 0 && (machine_empty(k) || !machine_kit(k)));
+  set_kit(k);
   dirty = 1;
   cc_dump();
   char s[16];
@@ -2415,7 +2519,7 @@ void setup(void) {
 static int fbank;
 static void fader_set(int id, int val) { /* a fader's 0..127 over the parameter's range, as a CC (cc_in) */
   int lo = plo(id), hi = phi(id), v = lo + (val * (hi - lo) + 63) / 127;
-  if (id == P_VOICE || is_step_voice(id)) {
+  if (id == P_VOICE || id == P_DRUM || is_step_voice(id)) {
     v = is_step_voice(id) && val < 4 ? -1 : nearest_voice(machine_of(track), v < 0 ? 0 : v); /* (the bottom: a rest) */
   }
   if (v != pget(id)) {
@@ -2494,6 +2598,8 @@ static void leds(void) {
       on = b >= 0           ? b == track
            : page == PG_MIX ? (w < TRACKS && !(song.mute >> w & 1))
                             : w < song.length && ((steps >> w & 1) ^ (w == play_step));
+    } else if (kit_tab()) { /* the tracks', the one chosen and any sounding blinking off */
+      on = w >= 0 && w < TRACKS && now - pad_flash[w] >= 70 && !(w == track && (now >> 8 & 1));
     } else {
       on = held >> k & 1;
     }
@@ -2754,6 +2860,8 @@ void loop(void) {
     keys_song();
   } else if (page == PG_MIX) {
     keys_mix();
+  } else if (kit_tab()) {
+    keys_kit();
   } else {
     keys_play();
   }
@@ -2783,13 +2891,15 @@ void loop(void) {
     if (hits[i] != hits_seen[i]) {
       hits_seen[i] = hits[i];
       pad_flash[i] = now;
-      if (!flash_until[i] && (page == PG_PATTERN || page == PG_MIX)) {
+      if (!flash_until[i] && (page == PG_PATTERN || page == PG_MIX || kit_tab())) {
         flash_until[i] = now + 70;
-        draw_label(i);
+        kit_tab() ? draw_tile(i) : draw_label(i);
       }
     } else if (flash_until[i] && (int32_t)(now - flash_until[i]) >= 0) {
       flash_until[i] = 0;
-      if (page == PG_PATTERN || page == PG_MIX) {
+      if (kit_tab()) {
+        draw_tile(i);
+      } else if (page == PG_PATTERN || page == PG_MIX) {
         draw_label(i);
       }
     }

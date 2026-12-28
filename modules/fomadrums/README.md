@@ -21,6 +21,10 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   writes each hit to the cursor's step and moves on; hits at once share a step.
 * **One hit, one sound:** a hit by hand within 40 ms of the pattern's own of that sound is one strike with it. A pad's
   bounce (a second strike within 35 ms, or a much softer one within 80) isn't taken.
+* **Kit** (it opens here; later EDIT, the SMK-37's PATCH): the eight tracks as pads in their colors, each with its
+  machine and its drum. Hit a pad (an FM-1's first eight white keys) to hear it and pick it, then turn a knob: KIT is the
+  machine of all eight, MACHINE this one's, DRUM its sound, LEVEL. Its steps go along with DRUM, in every pattern, and
+  turning back brings back what there was. (MORE's VOICE is only what new steps get.) The button again: PLAY and MORE.
 * **Tabs:** a page's own button pressed again is its next tab (SOUND, FX, GLOBAL), as HOME goes through SCOPE, MIX and
   MIDI IN. SEL, or the SMK-37's KNOB BANK, does it too, and turns PATTERN's three pages of knobs.
 * **Two songs:** on SONG, SEL (the SMK-37's KNOB BANK too) goes to the other song: its own patterns, sounds, kits,

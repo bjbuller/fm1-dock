@@ -212,9 +212,9 @@ def breaks():
             check("plays back", peak(x, 6.80 + 0.5, 6.80 + 0.65) > 4000, "and the next time round it plays from its step")
     # the kit deleted, the song loaded and saved, the kit back: the track is still on it
     acoust = [str(KIT)] if KIT.exists() else []
-    _, x = run("away", "smk", "T 300\nE 0 4\nT 400\nP 3 100\nT 700\nB 9\nb 9\nT 1500\n", acoust, banks)
+    _, x = run("away", "smk", "T 200\nB 6\nb 6\nT 300\nE 0 4\nT 400\nP 3 100\nT 700\nB 9\nb 9\nT 1500\n", acoust, banks)
     check("break away", peak(x, 0.4, 0.7) == 0, "its pack deleted: its slices are silent, no other drum plays them")
-    _, x = run("again", "smk", "T 300\nE 0 4\nT 400\nP 3 100\nT 700\n", [*acoust, kit], banks)
+    _, x = run("again", "smk", "T 200\nB 6\nb 6\nT 300\nE 0 4\nT 400\nP 3 100\nT 700\n", [*acoust, kit], banks)
     check("break back", abs(pitch(x, 0.42, 0.55) - 500) < 15 and steps_of(banks, 9, 4) == dict(hits),
           "saved without it and the pack added again: the track has its break and its steps")
 
@@ -393,12 +393,12 @@ def songs():
     del __import__("os").environ["FD_SLOTS"]
     n = struct.unpack_from("<5i", banks.read_bytes())
     check("no room", n[1] <= 0 and n[2] <= 0 and n[3] > 0 and n[4] > 0, f"three banks: song 2, in use, in two, nothing of song 1 {n}")
-    # a page's own button again is its next tab, round: FX four times is MASTER (KNOB1 FILTER), SOUND twice MORE (MACHINE),
+    # a page's own button again is its next tab, round: FX four times is MASTER (KNOB1 FILTER), SOUND three times MORE (MACHINE),
     # GLOBAL five times TEMPO again (BPM)
     for board, sound in (("fm1", 6), ("smk", 8)):
         banks.unlink(missing_ok=True)
         s = "".join(press(100 + 60 * i, b) for i, b in enumerate((2, 2, 2, 2))) + "T 400\nE 2 -20\n"
-        s += "".join(press(500 + 60 * i, sound) for i in range(2)) + "T 700\nE 2 -1\n"
+        s += "".join(press(500 + 60 * i, sound) for i in range(3)) + "T 700\nE 2 -1\n"
         s += "".join(press(800 + 60 * i, 7) for i in range(5)) + "T 1200\nE 2 5\n" + press(1300, 9)
         run("tabs", board, "T 50\nE 1 0\n" + s + "T 2200\n", None, banks)
         d = song_of(banks)
@@ -425,10 +425,43 @@ def songs():
     check("pedal anywhere", got[2:] == [[2], [1]], f"on SCOPE while the song plays: past the held part ({got[2:]})")
 
 
+def kit_page():
+    """what it starts on: the eight tracks as pads. A pad (an FM-1's key) plays and picks one, KNOB2 its machine, KNOB3 its
+    drum with its steps, KNOB1 all the machines"""
+    banks = OUT / "fomadrums-banks7.bin"
+    save = lambda t, b=9: f"T {t}\nB {b}\nb {b}\nT {t + 900}\n"
+    grid = lambda: [(steps_of(banks, p, t), layers_of(banks, p, t)) for p in range(16) for t in range(8)]
+    banks.unlink(missing_ok=True)
+    run("kitpage", "smk", save(100), None, banks)
+    base, first = grid(), song_of(banks)
+    for board, hit in (("smk", "P 10 100\n"), ("fm1", "K 4 100\nk 4\n")):
+        banks.unlink(missing_ok=True)
+        _, x = run("kitpage", board, "T 60\nSHOT start\nT 100\n" + hit + "T 200\nSHOT hit\nT 300\nE 4 1\nT 400\nE 3 1\nT 500\n" + save(600), None, banks)
+        d, g = song_of(banks), grid()
+        v, m = [d[13 + 16 * t] for t in range(8)], [d[12 + 16 * t] for t in range(8)]
+        others = [k for k in range(128) if k % 8 != 2]
+        moved = all(set(g[16 * 0 + 8 * p + 2][0]) == set(base[8 * p + 2][0]) and set(g[8 * p + 2][0].values()) <= {v[2]} for p in range(6))
+        check(f"kit page {board}", peak(x, 0.1, 0.3) > 1000 and v[2] != first[13 + 32] and m[2] != first[12 + 32] and moved
+              and all(g[k] == base[k] for k in others) and all(m[t] == first[12 + 16 * t] for t in range(8) if t != 2),
+              f"track 3 played and picked; its drum {first[45]} -> {v[2]}, its steps with it, its machine {first[44]} -> {m[2]}; no other track")
+    # through every drum and back: every step is what it was, also where a track has two
+    two = "T 60\nB 11\nb 11\nT 100\nE 3 3\nT 150\nB 6\nb 6\nT 200\n"                      # step 1 of track 1 another drum
+    banks.unlink(missing_ok=True)
+    run("kitback", "fm1", two + save(300), None, banks)
+    was, was_v = grid(), song_of(banks)[13]
+    banks.unlink(missing_ok=True)
+    run("kitback", "fm1", two + "".join(f"T {210 + 10 * i}\nE 4 {1 if i < 9 else -1}\n" for i in range(18)) + save(500), None, banks)
+    check("drum there and back", grid() == was and song_of(banks)[13] == was_v and len(set(was[0][0].values())) == 2, f"a track with two drums, DRUM nine on and nine back: {was[0][0]}")
+    banks.unlink(missing_ok=True)
+    run("kitall", "fm1", "T 100\nE 2 1\nT 200\n" + save(300), None, banks)
+    got = [song_of(banks)[12 + 16 * t] for t in range(8)]
+    check("kit knob", len(set(got)) == 1 and grid() == base, f"KIT: machines {got}")
+
+
 def colors():
     """the pads' colors, on a host that has them: the screen's"""
     kit = make_break()
-    s = ("T 100\nSHOT drums\nP 2 100\nT 160\nSHOT picked\nP 9 120\nT 190\nSHOT hit\nT 400\nB 11\nb 11\nT 500\nSHOT steps\nT 600\n"
+    s = ("T 50\nB 6\nb 6\nT 100\nSHOT drums\nP 2 100\nT 160\nSHOT picked\nP 9 120\nT 190\nSHOT hit\nT 400\nB 11\nb 11\nT 500\nSHOT steps\nT 600\n"
          "E 0 2\nT 610\nE 5 40\nT 620\nB 6\nb 6\nT 700\nP 2 100\nT 900\nSHOT slices\n")
     p, _ = run("rgb", "smkrgb", s, [kit])
     hue = lambda c: "".join("RGB"[i] for i in range(3) if c[i] * 2 > max(c)) if any(c) else "-"
@@ -503,6 +536,7 @@ def main():
     layers()
     controls()
     songs()
+    kit_page()
     colors()
     pops()
     print(f"{len(failures)} failed" if failures else "all ok")
