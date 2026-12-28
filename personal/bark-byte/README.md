@@ -9,7 +9,7 @@ Aaron's BARK EP; only features were left out.
 - Presets moved: OHCD to TSH8 (F11 RESO SWEEP, F28 WURLI SWP, U05 LO-FI); BHLUE to FDRV (F09 70S PHASER,
   F26 200A PHASE, U06 HARD TREM); U04 DREAM PAD from INFINITE to HALL. A saved sound on OHCD or BHLUE plays FDRV.
 - Name: module BARK-BYTE, BARK BYTE on the screen (BARK_BYTE; formerly Bark Bite). It is a module of its own, beside
-  in its place: remove BARK-EP to free its room.
+  BARK-EP and BARK-BITE rather than in their place: remove those to free their room.
 - SMK-37 controls (dock/bark_byte_smk.h): faders bank A = TONE BARK BELL HAMMER (the first VOICE page), FADER BANK
   = bank B (the four PERFORM knobs, its light on), soft takeover; mod wheel = DRIVE AMOUNT on top of the sound's own
   (a drive that was off comes on, and goes off again at rest); < > = previous / next page. CC 70..73 and CC 1 no
