@@ -70,7 +70,7 @@ typedef struct {
   uint8_t filter, reso;   /* the master filter: 0..63 low-pass, 64 off, 65..127 high-pass */
   uint8_t dtype;          /* the distortion's kind (D_*); DRIVE is song.drive */
   uint8_t ccout;          /* 1: parameters changed here are sent out as MIDI CC */
-  uint8_t sync;           /* 1: follow MIDI clock in (and start / continue / stop) */
+  uint8_t sync;           /* SYNC_AUTO, SYNC_EXT, SYNC_INT (fm1.h) */
   uint8_t selch;          /* the channel that plays the selected track: 0 none, else 1 + it */
   uint8_t rxch[TRACKS];   /* the channel each track hears: 0 none, else 1 + it */
   uint8_t spare[8];

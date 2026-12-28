@@ -27,7 +27,10 @@ static clock_event_t ck_ev[CLOCK_EVENTS];
 static int ck_n;
 static uint32_t ck_next_q8;                      /* its own tempo: frames to the next tick, Q8 */
 static uint32_t ck_t, ck_frames, ck_last, ck_q4; /* followed: the last block's time; a tick's length (frames, Q4) */
-static uint8_t ck_on;                            /* followed ticks are coming */
+static volatile uint8_t ck_on;                   /* followed ticks are coming */
+static uint8_t ck_lead;                          /* AUTO: started here, with no clock coming in */
+static uint8_t ck_go;                            /* started, by either */
+static uint8_t ck_was = SYNC_INT;                /* the setting at the last block */
 
 static int clock_in(uint32_t st, uint32_t src, uint32_t t) {
   if (ck_w - ck_r < CK_Q) {
@@ -42,13 +45,14 @@ static int clock_in(uint32_t st, uint32_t src, uint32_t t) {
 
 static void ck_add(uint32_t at, int what) {
   static const uint8_t ST[5] = {0, 0xF8, 0xFA, 0xFB, 0xFC};
+  ck_go = what == CLOCK_TICK ? ck_go : what != CLOCK_STOP;
   if (ck_n < CLOCK_EVENTS) {
     ck_ev[ck_n].at = (uint16_t)at;
     ck_ev[ck_n].what = (uint8_t)what;
     ck_n++;
   }
-  if (ck_out) {
-    midi_send(ST[what], 0, 0);
+  if (ck_from == SYNC_AUTO ? ck_lead : ck_out) {
+    midi_clock_out(ST[what], at);
   }
 }
 
@@ -69,13 +73,22 @@ static void clock_block(uint32_t n, uint32_t t) {
   uint32_t r = ck_r, from = ck_from, req = ck_req;
   ck_n = 0;
   ck_req = 0;
+  if (from != ck_was) { /* set to AUTO while it plays: it goes on, leading if nothing comes in */
+    ck_lead = from == SYNC_AUTO && ck_go && !ck_on;
+    ck_was = (uint8_t)from;
+  }
   if (req) { /* the app's own start / continue / stop, first (following too) */
+    if (from == SYNC_AUTO && req != CLOCK_STOP && !ck_on) {
+      ck_lead = 1;
+    }
     ck_add(0, (int)req);
-    if (req != CLOCK_STOP) {
+    if (req == CLOCK_STOP) {
+      ck_lead = 0;
+    } else {
       ck_next_q8 = 0; /* (its own tempo: a tick on the start) */
     }
   }
-  if (from) {
+  if (from == SYNC_EXT || (from == SYNC_AUTO && !ck_lead)) {
     while (r != ck_w) {
       RING_PUBLISH();
       uint32_t st = ck_q[r % CK_Q].st, src = ck_q[r % CK_Q].src;
@@ -86,20 +99,22 @@ static void clock_block(uint32_t n, uint32_t t) {
       uint32_t at = 0; /* (fm1-dock: it came before this block) */
       (void)dt;
       r++;
-      if (!(src & from)) {
-        continue;
-      }
+      (void)src;
       at = at >= n ? n - 1 : at;
       if (st == 0xF8) {
         ck_tick(at);
       } else {
         ck_add(at, st == 0xFA ? CLOCK_START : st == 0xFB ? CLOCK_CONTINUE
                                                          : CLOCK_STOP);
+        ck_last = ck_go && !ck_on ? ck_frames : ck_last; /* (its first tick is still to come) */
       }
     }
     if (ck_frames + n - ck_last > 44100u) { /* none for 1 s */
       ck_q4 = 0;
       ck_on = 0;
+      if (from == SYNC_AUTO && ck_go) { /* what started it is gone (unplugged): it stops */
+        ck_add(0, CLOCK_STOP);
+      }
     }
     ck_measured = ck_q4 ? 176400000u / ck_q4 : 0; /* 44100 * 60 / 24 * 100, Q4 */
   } else {
@@ -118,7 +133,8 @@ static void clock_block(uint32_t n, uint32_t t) {
   ck_frames += n;
 }
 
-void clock_follow(int from) { ck_from = (uint8_t)(from ? 1 : 0); }
+void clock_follow(int sync) { ck_from = (uint8_t)sync; }
+int clock_following(void) { return ck_from == SYNC_EXT || (ck_from == SYNC_AUTO && ck_on); }
 void clock_send(int on) { ck_out = (uint8_t) !!on; }
 void clock_tempo(uint32_t bpm100) { ck_bpm100 = bpm100; }
 void clock_start(void) { ck_req = CLOCK_START; }
@@ -128,4 +144,4 @@ int clock_events(const clock_event_t **ev) {
   *ev = ck_ev;
   return ck_n;
 }
-uint32_t clock_bpm(void) { return ck_from ? ck_measured : ck_bpm100; }
+uint32_t clock_bpm(void) { return clock_following() ? ck_measured : ck_bpm100; }

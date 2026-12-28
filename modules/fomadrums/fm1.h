@@ -115,8 +115,13 @@ typedef struct {
   uint8_t what;
 } clock_event_t;
 #define CLOCK_EVENTS 32
-void clock_follow(int from); /* 0: its own tempo; 1: the clock coming in */
-void clock_send(int on);
+enum { SYNC_AUTO, /* the one started here leads: its own tempo, sent out while it plays; else it follows what comes in */
+       SYNC_EXT,  /* the clock coming in */
+       SYNC_INT,  /* its own tempo */
+       SYNCS };
+void clock_follow(int sync);
+int clock_following(void); /* a clock is coming in, and it is the one to follow */
+void clock_send(int on);   /* EXT and INT: what it plays by goes out too (AUTO sends when it leads) */
 void clock_tempo(uint32_t bpm100);
 void clock_start(void);
 void clock_continue(void);

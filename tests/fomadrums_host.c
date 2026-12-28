@@ -61,7 +61,12 @@ static uint32_t rs = 1;
 static uint32_t h_rand(void) { rs = rs * 1103515245u + 12345u; return rs; }
 static int h_load(void *p, uint32_t n) { (void)p, (void)n; return -1; }
 static void h_save(const void *p, uint32_t n) { (void)p, (void)n; }
-static void h_midi_send(uint32_t st, uint32_t d1, uint32_t d2) { midi_out_n++; (void)st, (void)d1, (void)d2; }
+static void h_midi_send(uint32_t st, uint32_t d1, uint32_t d2) {
+    static FILE *f;                                /* FD_MIDI: each message out, "ms status d1 d2" */
+    midi_out_n++;
+    if (!f && getenv("FD_MIDI")) f = fopen(getenv("FD_MIDI"), "w");
+    if (f) fprintf(f, "%u %02x %u %u\n", now_ms, st, d1, d2);
+}
 static uint32_t h_master(void) { return 4096; }
 static void h_blit(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t *px)
 {

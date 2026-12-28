@@ -491,6 +491,40 @@ def pops():
         check(f"no pop, {name}", worst < one + 1200, f"the biggest jump: {one} struck once, {worst} struck again")
 
 
+def linked():
+    """MIDI clock with SYNC on AUTO: the one started here leads, else it follows; with another copy, either way round"""
+    log = OUT / "fomadrums-midi.txt"
+    env = __import__("os").environ
+
+    def go(name, script):
+        env["FD_MIDI"] = str(log)
+        log.unlink(missing_ok=True)
+        _, x = run(name, "smk", script)
+        del env["FD_MIDI"]
+        out = [(int(p[0]), int(p[1], 16)) for p in (ln.split() for ln in (log.read_text() if log.exists() else "").splitlines())]
+        return [m for m in out if m[1] >= 0xF8], x
+
+    play = lambda t: f"T {t}\nB 12\nT {t + 40}\nb 12\n"
+    clock = lambda t0, t1, bpm: [(t0 + i * 2500 / bpm, "M 0xF8 0 0\n") for i in range(int((t1 - t0) * bpm / 2500))]
+    script = lambda ev: "".join(f"T {int(t)}\n{m}" for t, m in sorted(ev, key=lambda e: e[0]))
+    lead, x = go("lead", play(500) + play(4500) + "T 5000\n")
+    ticks = [t for t, m in lead if m == 0xF8]
+    gaps = [b - a for a, b in zip(ticks, ticks[1:])]
+    check("clock out", [m for t, m in lead if m != 0xF8] == [0xFA, 0xFC] and lead[0][1] == 0xFA and 190 <= len(ticks) <= 194 and max(gaps) <= 30,
+          f"PLAY for 4 s at 120: start, {len(ticks)} ticks {min(gaps)}..{max(gaps)} ms apart (passes 10 ms apart here), stop")
+    # another FOMADRUMS: what the first sent, in
+    _, y = go("follow", script([(t, f"M {m} 0 0\n") for t, m in lead]) + "T 5000\n")
+    check("clock in", peak(y, .6, 4.4) > .8 * peak(x, .6, 4.4) and peak(y, 4.8, 5.0) < 3000 and peak(x, .6, 4.4) > 2000, f"a second one plays with it, peak {peak(y, .6, 4.4)} to {peak(x, .6, 4.4)}, and stops with it")
+    out, z = go("follow90", script(clock(200, 4500, 90) + [(1000, "M 0xFA 0 0\n"), (4000, "M 0xFC 0 0\n")]) + "T 5000\n")
+    check("follower silent", not out and peak(z, 1.1, 3.9) > 2000 and peak(z, 0, .9) < 50 and peak(z, 4.8, 5) < 3000, f"90 BPM in, start and stop: it plays then, sends {len(out)}")
+    # the cable out while it follows: it stops by itself within 1.2 s. Started here while it plays the other's clock: not sent
+    out, z = go("unplugged", script(clock(200, 3000, 120)) .replace("T 1012", "M 0xFA 0 0\nT 1012", 1) + "T 6000\n")
+    check("clock gone", not out and peak(z, 1.1, 2.9) > 2000 and peak(z, 5, 6) < 200, "it stops")
+    # leading, another clock coming in changes nothing
+    out, z = go("both", script([(500, "B 12\n"), (540, "b 12\n")] + clock(1000, 4000, 90)) + "T 4500\nB 12\nT 4540\nb 12\nT 5000\n")
+    check("leader leads", 190 <= len([1 for t, m in out if m == 0xF8]) <= 194, f"at its own 120 with a 90 BPM clock coming in: {len(out) - 2} ticks")
+
+
 def main():
     build()
     make_kit()
@@ -533,6 +567,7 @@ def main():
     breaks()
     layers()
     controls()
+    linked()
     songs()
     kit_page()
     colors()

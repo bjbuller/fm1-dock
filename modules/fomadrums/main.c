@@ -165,7 +165,7 @@ static const struct {
     [P_RESO] = {"RESO", 0, 127, F_NUM},
     [P_DTYPE] = {"TYPE", 0, DISTS - 1, F_DIST},
     [P_CCOUT] = {"CC OUT", 0, 1, F_ONOFF},
-    [P_SYNC] = {"SYNC", 0, 1, F_SYNC},
+    [P_SYNC] = {"SYNC", 0, SYNCS - 1, F_SYNC},
     [P_SELCH] = {"SEL CH", 0, 16, F_INCH},
     [P_RXCH] = {"TRK CH", 0, 16, F_INCH},
     [P_PART] = {"PART", 0, 0, F_STEP},
@@ -587,7 +587,7 @@ static void pformat(int id, int v, char *out) {
       s = DIST_NAME[v % DISTS];
       break;
     case F_SYNC:
-      s = v ? "EXT" : "INT";
+      s = v == SYNC_AUTO ? "AUTO" : v == SYNC_EXT ? "EXT" : "INT";
       break;
     case F_INCH:
       if (!v) {
@@ -670,7 +670,8 @@ static void track_title(int t, char *out, int label) { /* "3 909 CH"; label: the
   append(out, i, voice_name(machine_of(t), song.track[t].voice));
 }
 
-/* the MIDI clock (fm1.h): the song's tempo, or with SYNC on EXT the clock coming in; CLOCK sends it */
+/* the MIDI clock (fm1.h): SYNC AUTO, the one started first leads; EXT the clock coming in, INT the song's tempo, and
+ * CLOCK sends those */
 static void clock_setup(void) {
   clock_follow(song.sync);
   clock_send(song.clock);
@@ -692,11 +693,12 @@ static uint32_t ext_bpm(void) {
 }
 
 static void tempo_text(char *s) {
-  uint32_t ext = ext_bpm();
-  if (song.sync && !ext) {
+  int follow = clock_following();
+  uint32_t ext = follow ? ext_bpm() : 0;
+  if (follow && !ext) {
     s[0] = '-', s[1] = '-', s[2] = 0;
   } else {
-    format_int(s, song.sync ? (int32_t)ext : song.bpm);
+    format_int(s, follow ? (int32_t)ext : song.bpm);
   }
 }
 
@@ -715,7 +717,7 @@ static void draw_transport(void) {
   format_int(s + 1, (queued ? next : shown()) + 1);
   text(168, 4, s, queued ? th->accent : th->dim, FONT_SMALL);
   tempo_text(s);
-  text(218 - text_width(s, FONT_SMALL), 4, s, song.sync ? th->accent : th->text, FONT_SMALL);
+  text(218 - text_width(s, FONT_SMALL), 4, s, clock_following() ? th->accent : th->text, FONT_SMALL);
   int red = rec || song_rec;
   uint16_t c = red ? RGB(255, 60, 60) : th->text;
   if (playing) {
@@ -1197,7 +1199,7 @@ static void draw_global(void) {
   }
   tempo_text(s);
   text(8, 30, s, th->accent, FONT_BIG);
-  text(8 + text_width(s, FONT_BIG) + 6, 46, song.sync ? "BPM EXT" : "BPM", th->dim, FONT_SMALL);
+  text(8 + text_width(s, FONT_BIG) + 6, 46, clock_following() ? "BPM EXT" : "BPM", th->dim, FONT_SMALL);
   /* the theme: the screen is already in it (turning THEME recolors everything), so its name and colors */
   text(8, 84, "THEME", th->dim, FONT_SMALL);
   text(8, 100, th->name, th->accent, FONT_BIG);
@@ -2263,7 +2265,7 @@ static void steps(pattern_t *p, int t, int v, const char *s) {
 }
 
 static void midi_defaults(void) { /* channels 1..8: tracks 1..8; 10: the track chosen */
-  song.sync = 0;
+  song.sync = SYNC_AUTO;
   song.selch = 10;
   for (int t = 0; t < TRACKS; t++) {
     song.rxch[t] = (uint8_t)(t + 1);
@@ -2912,8 +2914,8 @@ void loop(void) {
     }
   }
   static uint32_t tempo_drawn, tempo_at;
-  uint32_t ext = ext_bpm();
-  if (song.sync && ext != tempo_drawn && (now - tempo_at > 250 || !ext)) { /* following a clock: its tempo */
+  uint32_t ext = clock_following() ? ext_bpm() : 0;
+  if (ext != tempo_drawn && (now - tempo_at > 250 || !ext)) { /* following a clock: its tempo */
     tempo_drawn = ext;
     tempo_at = now;
     engine_tempo(); /* (the delay follows it) */

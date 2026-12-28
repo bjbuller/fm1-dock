@@ -159,10 +159,15 @@ static void fb_dirty(int y0, int y1)
     if (y0 < fb_y0) fb_y0 = y0;
     if (y1 > fb_y1) fb_y1 = y1;
 }
+#define FB_STRIP 24
+static void midi_pump(void);
 static void fb_flush(void)
 {
-    if (fb_y0 < fb_y1)
-        H->blit(0, fb_y0, SCREEN_W, fb_y1 - fb_y0, fb + fb_y0 * SCREEN_W);
+    for (int y = fb_y0; y < fb_y1; y += FB_STRIP) { /* (the host sends such strips itself: no slower) */
+        int h = fb_y1 - y < FB_STRIP ? fb_y1 - y : FB_STRIP;
+        H->blit(0, y, SCREEN_W, h, fb + y * SCREEN_W);
+        midi_pump();
+    }
     fb_y0 = SCREEN_H;
     fb_y1 = 0;
 }
@@ -181,6 +186,7 @@ void rect(int x, int y, int w, int h, uint16_t color)
         for (i = x; i < x1; i++)
             fb[j * SCREEN_W + i] = c;
     fb_dirty(y, y1);
+    midi_pump();
 }
 void clear(uint16_t color) { rect(0, 0, SCREEN_W, SCREEN_H, color); }
 void pixel(int x, int y, uint16_t color)
@@ -240,6 +246,7 @@ int text(int x, int y, const char *s, uint16_t color, int font)
         fb_dirty(y < 0 ? 0 : y, y + h > SCREEN_H ? SCREEN_H : y + h);
         x += w;
     }
+    midi_pump();
     return x;
 }
 int text_width(const char *s, int font)
@@ -325,26 +332,46 @@ int midi_read(uint8_t *st, uint8_t *d1, uint8_t *d2)
 /* out: one queue, written by audio() and loop() (each through its own end: audio()'s in the interrupt), sent by
  * the main loop */
 #define OQ 128u
-static uint32_t oq_a[OQ], oq_l[OQ];
+static uint32_t oq_a[OQ], oq_at[OQ], oq_l[OQ];     /* (oq_at: when it is due, ticks()) */
 static volatile uint32_t oqa_r, oqa_w, oql_r, oql_w;
 static volatile uint8_t in_audio;
 void midi_send(uint8_t st, uint8_t d1, uint8_t d2)
 {
     uint32_t m = (uint32_t)st | (uint32_t)d1 << 8 | (uint32_t)d2 << 16;
     if (in_audio) {
-        if (oqa_w - oqa_r < OQ) { oq_a[oqa_w % OQ] = m; oqa_w++; }
+        if (oqa_w - oqa_r < OQ) { oq_a[oqa_w % OQ] = m; oq_at[oqa_w % OQ] = H->ticks(); oqa_w++; }
     } else if (oql_w - oql_r < OQ) {
         oq_l[oql_w % OQ] = m;
         oql_w++;
     }
 }
-static void midi_flush(void)
+/* the clock out, at its frame of the block: ticks on the block's start alone would be up to 6 ms uneven */
+static void midi_clock_out(uint8_t st, uint32_t at)
 {
-    while (oqa_r != oqa_w) {
+    if (oqa_w - oqa_r < OQ) {
+        oq_a[oqa_w % OQ] = st;
+        oq_at[oqa_w % OQ] = H->ticks() + at * 544u; /* (24 MHz / 44100) */
+        oqa_w++;
+    }
+}
+/* what audio() sent and is due. While drawing too: a page takes up to 60 ms, and a clock that waits for it comes in
+ * bursts */
+static void midi_pump(void)
+{
+    static uint8_t in;
+    if (in || in_audio)
+        return;
+    in = 1;
+    while (oqa_r != oqa_w && (int32_t)(H->ticks() - oq_at[oqa_r % OQ]) >= 0) {
         uint32_t m = oq_a[oqa_r % OQ];
         oqa_r++;
         H->midi_send(m & 0xFFu, m >> 8 & 0x7Fu, m >> 16 & 0x7Fu);
     }
+    in = 0;
+}
+static void midi_flush(void)
+{
+    midi_pump();
     while (oql_r != oql_w) {
         uint32_t m = oq_l[oql_r % OQ];
         oql_r++;
