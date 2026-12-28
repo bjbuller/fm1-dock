@@ -15,6 +15,8 @@ Aaron's BARK EP; only features were left out.
   (a drive that was off comes on, and goes off again at rest); < > = previous / next page. CC 70..73 and CC 1 no
   longer reach BARK's CC map (FILTER TYPE, RESO, LFO, REVERB SIZE by CC).
 - Main page (BARK BYTE): TYPE, RESPONSE, TOUCH, KEY VEL; the VOICE velocity page (VOICE 3/3) is gone.
+- Knob and button names: on an SMK-37 (the host says so at start) the hints and cards say K5..K8 and the SMK-37's
+  buttons (SCALE, PARA, CHORD, NOTE REPEAT, BT, PATCH); on an FM-1 they stay K1..K4 and its own.
 - Install order: Bark Byte first, then BLUETOOTH, so both land in Area 1.
 
 `build.sh` builds the pinned BARK EP commit as is and with `bark-byte.patch`; CI (`bark-byte.yml`) prints both sizes.

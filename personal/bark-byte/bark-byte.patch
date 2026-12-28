@@ -163,7 +163,7 @@ index 550024e0..4b27fd55 100644
  #ifndef APP_VER
  #define APP_VER "dock"
 diff --git a/dock/bark_ep_module.c b/dock/bark_ep_module.c
-index 734ee3d6..73f60d94 100644
+index 734ee3d6..62374230 100644
 --- a/dock/bark_ep_module.c
 +++ b/dock/bark_ep_module.c
 @@ -2,6 +2,12 @@
@@ -179,17 +179,18 @@ index 734ee3d6..73f60d94 100644
  
  FR_COLD static uint32_t dock_key_vel_get(uint32_t k)
  {
-@@ -45,6 +51,9 @@ FR_COLD static int mod_init(const hb_host_t *h)
+@@ -45,6 +51,10 @@ FR_COLD static int mod_init(const hb_host_t *h)
          H->sense_set(1u, 1u, 70u, KV_CEIL);
      app_init();
      dock_key0_sync();
 +#if defined(BARK_BYTE) && BARK_BYTE
++    ui_smk = HB_HOST_HAS(H, board) && H->board == HB_BOARD_SMK37;   /* (the knob and button names, ui.c ui_text) */
 +    bb_leds();
 +#endif
      return 0;
  }
  
-@@ -62,11 +71,13 @@ static void mod_note(uint32_t ch, uint32_t key, uint32_t vel)
+@@ -62,11 +72,13 @@ static void mod_note(uint32_t ch, uint32_t key, uint32_t vel)
  
  static void mod_cc(uint32_t ch, uint32_t num, uint32_t val)
  {
@@ -203,7 +204,7 @@ index 734ee3d6..73f60d94 100644
      hbf_midi(st, d1, d2);
  }
  
-@@ -77,6 +88,10 @@ static void mod_render(int32_t *out, uint32_t n)
+@@ -77,6 +89,10 @@ static void mod_render(int32_t *out, uint32_t n)
  
  static void mod_ui(uint32_t ev, int32_t arg)
  {
@@ -214,7 +215,7 @@ index 734ee3d6..73f60d94 100644
      if (HB_EV_KIND(ev) == HB_EV_KEY_DOWN) {
          uint32_t id = HB_EV_ID(ev);
          if (id < 27u) {
-@@ -96,6 +111,9 @@ static void mod_ui(uint32_t ev, int32_t arg)
+@@ -96,6 +112,9 @@ static void mod_ui(uint32_t ev, int32_t arg)
  static void mod_draw(uint32_t full)
  {
      if (full) ui_draw_page_change();
@@ -224,7 +225,7 @@ index 734ee3d6..73f60d94 100644
      app_step();
      dock_key0_sync();
  }
-@@ -103,7 +121,11 @@ static void mod_draw(uint32_t full)
+@@ -103,7 +122,11 @@ static void mod_draw(uint32_t full)
  __attribute__((section(".hb_desc"), used))
  const hb_module_t hb_module = {
      .abi = HB_ABI,
@@ -236,7 +237,7 @@ index 734ee3d6..73f60d94 100644
      .init = mod_init,
      .release = mod_release,
      .note = mod_note,
-@@ -113,6 +135,10 @@ const hb_module_t hb_module = {
+@@ -113,6 +136,10 @@ const hb_module_t hb_module = {
      .draw = mod_draw,
      .params = 0,
      .n_params = 0,
@@ -523,10 +524,50 @@ index c9e0ef88..454be256 100644
      us = REV_US[a];
      if (t && REV_US[t] > us) us = REV_US[t];
 diff --git a/firmware/src/ui.c b/firmware/src/ui.c
-index 023c2b47..56fce40f 100644
+index 023c2b47..01331619 100644
 --- a/firmware/src/ui.c
 +++ b/firmware/src/ui.c
-@@ -103,7 +103,11 @@ FR_COLD static const ectl_t *eng_head(uint32_t h)              /* the engine's h
+@@ -83,9 +83,39 @@ FR_COLD static const char *ui_text(const char *s)
+ #define UI_LEDS_LAB "LEDS"
+ #define UI_SUSLED S_SUSLED
+ #define UI_SUSLED_LAB "SUSTAIN LEDS"
++#if defined(BARK_BYTE) && BARK_BYTE
++/* BARK BYTE on fm1-dock: one build for both boards, so the SMK-37's knob and button names are picked at run time
++ * (ui_smk: the host says it is an SMK-37, bark_ep_module.c mod_init). The dock's SMK-37 buttons: PATCH = HOME,
++ * SCALE = SEL, PARA = EDIT, CHORD = ENV, NOTE REPEAT = LFO, GLOBE = GLO, BT = SAVE; K5..K8 = KNOB1..4 */
++static uint8_t ui_smk;
++#define UI_K1 (ui_smk ? '5' : '1')
++static const char *const UI_DOCK_SMK_TEXT[][2] = {      /* the FM-1's text -> the SMK-37's on the dock */
++    {"K1 THRESH: UP = ON, 0 = OFF", "K5 THRESH: UP = ON, 0 = OFF"}, {"LFO BUTTON: ON / OFF", "NOTE REPEAT: ON / OFF"},
++    {"ENV BUTTON: ON / OFF", "CHORD BUTTON: ON / OFF"}, {"K1: ON / OFF", "K5: ON / OFF"},
++    {"SEL: ON / OFF  K1: DIG / ANA / TAPE", "SCALE: ON/OFF  K5: DIG/ANA/TAPE"}, {"EDIT: CHORDS ON / OFF", "PARA: CHORDS ON / OFF"},
++    {"ARP: ON / OFF   SEL: HOLD", "ARP: ON / OFF  SCALE: HOLD"},
++    {"SEL: ARP HOLD  K1: DIG/ANA/TAPE", "SCALE: HOLD  K5: DIG/ANA/TAPE"},
++    {"SAVE: YES   HOME: NO", "BT: YES   PATCH: NO"}, {"K1 THRESH: TURN UP = ON", "K5 THRESH: TURN UP = ON"},
++    {"K1: THE DRIVE TYPE", "K5: THE DRIVE TYPE"}, {"K1: PT  K2: IN  K3: OUT  K4: CURVE/LIN", "K5: PT  K6: IN  K7: OUT  K8: CURVE/LIN"},
++    {"K1: EVERY NOTE  K2 K3: THE KEYS", "K5: EVERY NOTE  K6 K7: THE KEYS"},
++    {"THE SCREEN AND THE KEY LIGHTS", "THE SCREEN AND THE LIGHTS"},
++};
++FR_COLD static const char *ui_text(const char *s)
++{
++    uint32_t i, k;
++    if (!ui_smk) return s;
++    for (i = 0; i < sizeof UI_DOCK_SMK_TEXT / sizeof UI_DOCK_SMK_TEXT[0]; i++) {
++        const char *a = UI_DOCK_SMK_TEXT[i][0];
++        for (k = 0; a[k] && a[k] == s[k]; k++) {}
++        if (a[k] == s[k]) return UI_DOCK_SMK_TEXT[i][1];
++    }
++    return s;
++}
++#else
+ #define UI_K1 '1'
+ #define ui_text(s) (s)
+ #endif
++#endif
+ #include "eng_pages.h"                                /* the engines' controls: VOICE pages, FRODHES K2 / K3, names */
+ FR_COLD static const engui_t *eng_ui(void) { return &ENG_UI[PV(P_TYPE) < N_TYPE_N ? TYPE_UI[PV(P_TYPE)] : 0u]; }   /* per TYPE */
+ static const ectl_t *eng_ctl(uint32_t id)              /* the TYPE's engine's control for a slot (0: not one of its) */
+@@ -103,7 +133,11 @@ FR_COLD static const ectl_t *eng_head(uint32_t h)              /* the engine's h
      return 0;
  }
  FR_COLD static uint32_t vp_eng(void) { return (eng_ui()->n + 3u) / 4u; }     /* the engine's own VOICE pages */
@@ -539,7 +580,7 @@ index 023c2b47..56fce40f 100644
  /* the last VOICE page, every engine (0.9.10, the user): the two velocity layers side by side. RESPONSE, the sound's
   * answer to a velocity (every note: the keys, MIDI, the arpeggiator, the sequencer); TOUCH and KEY VEL, how the FM-1's
   * own keys turn a press into a velocity (a MIDI note's velocity is never changed). (They were FRODHES K4, SETUP K4
-@@ -162,14 +166,18 @@ FR_COLD static uint32_t pg_at(uint32_t k, uint32_t *vp)         /* the k-th page
+@@ -162,14 +196,18 @@ FR_COLD static uint32_t pg_at(uint32_t k, uint32_t *vp)         /* the k-th page
      *vp = 0;
      return PG_PERF;
  }
@@ -559,7 +600,7 @@ index 023c2b47..56fce40f 100644
      {S_NONE, S_NONE, S_NONE, S_NONE},
      {S_NONE, S_NONE, S_NONE, S_NONE},
      {P_CMP_AMT, P_CMP_RATIO, P_CMP_ATK, P_CMP_GAIN},
-@@ -199,7 +207,11 @@ static const uint8_t PAGE_S[PG_N][4] = {                /* VOICE and FRODHES K2
+@@ -199,7 +237,11 @@ static const uint8_t PAGE_S[PG_N][4] = {                /* VOICE and FRODHES K2
  static const char *const PAGE_LAB[PG_N][4] = {
      {"", "", "", ""},                                   /* PERFORM: the assigned parameter's name (slot_label) */
      {"PLAYS", "PLAYS", "PLAYS", "PLAYS"},
@@ -571,7 +612,7 @@ index 023c2b47..56fce40f 100644
      {"", "", "", ""},
      {"", "", "", ""},
      {"THRESH", "RATIO", "ATTACK", "MAKEUP"},
-@@ -604,7 +616,9 @@ FR_COLD static void perf_wake(uint32_t id)
+@@ -604,7 +646,9 @@ FR_COLD static void perf_wake(uint32_t id)
  FR_COLD static const ectl_t *page_ctl(uint32_t pg, uint32_t vp, uint32_t k)
  {
      if (pg == PG_VOICE) return voice_ctl(vp, k);
@@ -581,7 +622,7 @@ index 023c2b47..56fce40f 100644
      return 0;
  }
  /* the slot a card shows: the engine's, else the page's; PERFORM's are resolved to the assigned parameter */
-@@ -1055,7 +1069,7 @@ FR_COLD static void draw_header(void)
+@@ -1055,7 +1099,7 @@ FR_COLD static void draw_header(void)
      int32_t x;
      uint32_t n = 0;
      cv_begin(240, HD_H, FC_BG);
@@ -590,7 +631,7 @@ index 023c2b47..56fce40f 100644
      nm[16] = 0;
      slot_text(S_BPM, b);
      batt_icon(230 - 17, 6, FC_LAB, FC_VAL, FC_BG);
-@@ -1844,7 +1858,7 @@ FR_COLD static void draw_footer(void)
+@@ -1844,7 +1888,7 @@ FR_COLD static void draw_footer(void)
                                                           * (calibration), the audio's time */
          char t[44];
          uint32_t n;
@@ -599,7 +640,7 @@ index 023c2b47..56fce40f 100644
          n = 0; while (t[n]) n++;
          p_strcpy(t + n, "  BAT ", 6); p_fmt_int(t + n + 6, batt_raw());
          ft_c(7, t, UI_ACC);
-@@ -1984,9 +1998,13 @@ FR_COLD static void ui_splash_draw_step(uint32_t step, int redraw_text)
+@@ -1984,9 +2028,13 @@ FR_COLD static void ui_splash_draw_step(uint32_t step, int redraw_text)
          uint16_t tcol = step < 10u ? C_LINE : step == 11u ? C_WHITE : UI_ACC;
          uint16_t scol = step < 11u ? C_LINE : step == 11u ? FC_DIM : FC_LAB;
          cv_begin(240, 64, C_BLACK);
