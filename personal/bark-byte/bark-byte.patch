@@ -1,11 +1,11 @@
-diff --git a/dock/bark_bite_smk.h b/dock/bark_bite_smk.h
+diff --git a/dock/bark_byte_smk.h b/dock/bark_byte_smk.h
 new file mode 100644
-index 00000000..c829bfdd
+index 00000000..e79244cb
 --- /dev/null
-+++ b/dock/bark_bite_smk.h
++++ b/dock/bark_byte_smk.h
 @@ -0,0 +1,137 @@
 +/* SPDX-License-Identifier: GPL-3.0-only */
-+/* BARK BITE's SMK-37 controls on fm1-dock (BARK_BITE; included by bark_ep_module.c after bark-ep.c). The host sends
++/* BARK BYTE's SMK-37 controls on fm1-dock (BARK_BYTE; included by bark_ep_module.c after bark-ep.c). The host sends
 + * the SMK-37's faders as CC 70..73 and its mod wheel as CC 1 on the keys' channel, and its own buttons (HB_F_XBTN)
 + * as KNOB BANK, FADER BANK, < and >. After the standalone SMK build's design (bark-ep_smk.h, genkigenki's):
 + *   faders      bank A: the engine's first VOICE page (TONE BARK BELL HAMMER); FADER BANK: bank B, the PERFORM
@@ -142,16 +142,16 @@ index 00000000..c829bfdd
 +    bb_wheel();
 +}
 diff --git a/dock/bark_ep_dock_hal.h b/dock/bark_ep_dock_hal.h
-index 550024e0..50f36ec3 100644
+index 550024e0..4b27fd55 100644
 --- a/dock/bark_ep_dock_hal.h
 +++ b/dock/bark_ep_dock_hal.h
 @@ -11,8 +11,15 @@ int memcmp(const void *a, const void *b, size_t n);
  size_t strlen(const char *s);
  #include "hb_fm1.h"
  
-+#ifndef BARK_TITLE         /* the name on the screen: BARK BITE for Brandon's slim dock build (BARK_BITE) */
-+#if defined(BARK_BITE) && BARK_BITE
-+#define BARK_TITLE "BARK BITE"
++#ifndef BARK_TITLE         /* the name on the screen: BARK BYTE for Brandon's slim dock build (BARK_BYTE) */
++#if defined(BARK_BYTE) && BARK_BYTE
++#define BARK_TITLE "BARK BYTE"
 +#else
 +#define BARK_TITLE "BARK EP"
 +#endif
@@ -163,15 +163,15 @@ index 550024e0..50f36ec3 100644
  #ifndef APP_VER
  #define APP_VER "dock"
 diff --git a/dock/bark_ep_module.c b/dock/bark_ep_module.c
-index 734ee3d6..fae929e4 100644
+index 734ee3d6..73f60d94 100644
 --- a/dock/bark_ep_module.c
 +++ b/dock/bark_ep_module.c
 @@ -2,6 +2,12 @@
  /* Bark EP module entry point for fm1-dock (HB_ABI = 2). */
  #define RH_CC_EN 0
  #include "bark-ep.c"
-+#if defined(BARK_BITE) && BARK_BITE
-+#include "bark_bite_smk.h"   /* the SMK-37's faders, mod wheel, FADER BANK and < > */
++#if defined(BARK_BYTE) && BARK_BYTE
++#include "bark_byte_smk.h"   /* the SMK-37's faders, mod wheel, FADER BANK and < > */
 +#define BB_CC(num, val) do { if (bb_cc_in((num), (val))) return; } while (0)
 +#else
 +#define BB_CC(num, val) do { } while (0)
@@ -183,7 +183,7 @@ index 734ee3d6..fae929e4 100644
          H->sense_set(1u, 1u, 70u, KV_CEIL);
      app_init();
      dock_key0_sync();
-+#if defined(BARK_BITE) && BARK_BITE
++#if defined(BARK_BYTE) && BARK_BYTE
 +    bb_leds();
 +#endif
      return 0;
@@ -207,7 +207,7 @@ index 734ee3d6..fae929e4 100644
  
  static void mod_ui(uint32_t ev, int32_t arg)
  {
-+#if defined(BARK_BITE) && BARK_BITE
++#if defined(BARK_BYTE) && BARK_BYTE
 +    if (HB_EV_KIND(ev) == HB_EV_BTN_DOWN && bb_button(HB_EV_ID(ev))) return;
 +    if (HB_EV_KIND(ev) == HB_EV_BTN_UP && HB_EV_ID(ev) >= HB_BTN_KNOB_BANK) return;
 +#endif
@@ -218,7 +218,7 @@ index 734ee3d6..fae929e4 100644
  static void mod_draw(uint32_t full)
  {
      if (full) ui_draw_page_change();
-+#if defined(BARK_BITE) && BARK_BITE
++#if defined(BARK_BYTE) && BARK_BYTE
 +    bb_poll();
 +#endif
      app_step();
@@ -228,8 +228,8 @@ index 734ee3d6..fae929e4 100644
  __attribute__((section(".hb_desc"), used))
  const hb_module_t hb_module = {
      .abi = HB_ABI,
-+#if defined(BARK_BITE) && BARK_BITE
-+    .name = "BARK-BITE",
++#if defined(BARK_BYTE) && BARK_BYTE
++    .name = "BARK-BYTE",
 +#else
      .name = "BARK-EP",
 +#endif
@@ -240,7 +240,7 @@ index 734ee3d6..fae929e4 100644
      .draw = mod_draw,
      .params = 0,
      .n_params = 0,
-+#if defined(BARK_BITE) && BARK_BITE
++#if defined(BARK_BYTE) && BARK_BYTE
 +    .flags = HB_F_SCREEN | HB_F_PANEL | HB_F_MIDI_RT | HB_F_XBTN,
 +#else
      .flags = HB_F_SCREEN | HB_F_PANEL | HB_F_MIDI_RT,
@@ -248,18 +248,18 @@ index 734ee3d6..fae929e4 100644
      .midi = mod_midi,
  };
 diff --git a/dock/module.cfg b/dock/module.cfg
-index de90f561..d8766b79 100644
+index de90f561..680bf32e 100644
 --- a/dock/module.cfg
 +++ b/dock/module.cfg
 @@ -1,4 +1,4 @@
 -name = BARK-EP
-+name = BARK-BITE
++name = BARK-BYTE
  version = 1
  includes = ../firmware/src ../firmware/gen ../firmware/hal
 -cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -Wno-missing-braces
-+cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -DDRV_SLIM=1 -DREV_SLIM=1 -DBARK_BITE=1 -Wno-missing-braces
++cflags = -Os -DHB_MODULE=1 -DFR_BARS=0 -DFR_VOICES=9u -DDLY_LEN=32768u -DFR_LCD_IDLE=0 -DRH_DOCK_TABLES=1 -DDRV_SLIM=1 -DREV_SLIM=1 -DBARK_BYTE=1 -Wno-missing-braces
 diff --git a/firmware/src/bark-ep.c b/firmware/src/bark-ep.c
-index f8cacd5a..2ec6f0d5 100644
+index f8cacd5a..e8c33ce3 100644
 --- a/firmware/src/bark-ep.c
 +++ b/firmware/src/bark-ep.c
 @@ -11,7 +11,16 @@
@@ -267,9 +267,9 @@ index f8cacd5a..2ec6f0d5 100644
   * Rules of the road (no FPU, no libgcc): integers only, no float, no 64-bit division. docs/RULES.md.
   * tests/host.c runs this file on a computer: the screen as a PNG, the sound as a WAV. */
 -#define APP_NAME "BARK EP"
-+#ifndef BARK_TITLE         /* the name on the screen: BARK BITE for Brandon's slim dock build (BARK_BITE) */
-+#if defined(BARK_BITE) && BARK_BITE
-+#define BARK_TITLE "BARK BITE"
++#ifndef BARK_TITLE         /* the name on the screen: BARK BYTE for Brandon's slim dock build (BARK_BYTE) */
++#if defined(BARK_BYTE) && BARK_BYTE
++#define BARK_TITLE "BARK BYTE"
 +#else
 +#define BARK_TITLE "BARK EP"
 +#endif
@@ -523,7 +523,7 @@ index c9e0ef88..454be256 100644
      us = REV_US[a];
      if (t && REV_US[t] > us) us = REV_US[t];
 diff --git a/firmware/src/ui.c b/firmware/src/ui.c
-index 023c2b47..72039513 100644
+index 023c2b47..56fce40f 100644
 --- a/firmware/src/ui.c
 +++ b/firmware/src/ui.c
 @@ -103,7 +103,11 @@ FR_COLD static const ectl_t *eng_head(uint32_t h)              /* the engine's h
@@ -531,7 +531,7 @@ index 023c2b47..72039513 100644
  }
  FR_COLD static uint32_t vp_eng(void) { return (eng_ui()->n + 3u) / 4u; }     /* the engine's own VOICE pages */
 -FR_COLD static uint32_t vp_count(void) { return vp_eng() + 1u; }               /* and the velocity page, the last */
-+#if defined(BARK_BITE) && BARK_BITE           /* BARK BITE: the velocity page is the main page's K2..K4 */
++#if defined(BARK_BYTE) && BARK_BYTE           /* BARK BYTE: the velocity page is the main page's K2..K4 */
 +FR_COLD static uint32_t vp_count(void) { return vp_eng(); }
 +#else
 +FR_COLD static uint32_t vp_count(void) { return vp_eng() + 1u; }
@@ -551,8 +551,8 @@ index 023c2b47..72039513 100644
  static const uint8_t PAGE_S[PG_N][4] = {                /* VOICE and FRODHES K2 / K3: the engine's (slot_at) */
      {S_PERF0, S_PERF0 + 1, S_PERF0 + 2, S_PERF0 + 3},
      {S_ASG0, S_ASG0 + 1, S_ASG0 + 2, S_ASG0 + 3},
-+#if defined(BARK_BITE) && BARK_BITE
-+    {P_TYPE, S_VRESP, S_TOUCH, S_KVEL},                /* BARK BITE: TYPE and the velocity page's three */
++#if defined(BARK_BYTE) && BARK_BYTE
++    {P_TYPE, S_VRESP, S_TOUCH, S_KVEL},                /* BARK BYTE: TYPE and the velocity page's three */
 +#else
      {P_TYPE, S_NONE, S_NONE, S_NONE},                  /* (K4 KEY VEL: the velocity page, VEL_S) */
 +#endif
@@ -563,7 +563,7 @@ index 023c2b47..72039513 100644
  static const char *const PAGE_LAB[PG_N][4] = {
      {"", "", "", ""},                                   /* PERFORM: the assigned parameter's name (slot_label) */
      {"PLAYS", "PLAYS", "PLAYS", "PLAYS"},
-+#if defined(BARK_BITE) && BARK_BITE
++#if defined(BARK_BYTE) && BARK_BYTE
 +    {"TYPE", "RESPONSE", "TOUCH", "KEY VEL"},
 +#else
      {"TYPE", "", "", ""},
@@ -575,7 +575,7 @@ index 023c2b47..72039513 100644
  FR_COLD static const ectl_t *page_ctl(uint32_t pg, uint32_t vp, uint32_t k)
  {
      if (pg == PG_VOICE) return voice_ctl(vp, k);
-+#if !(defined(BARK_BITE) && BARK_BITE)
++#if !(defined(BARK_BYTE) && BARK_BYTE)
      if (pg == PG_PIANO && (k == 1u || k == 2u)) return eng_head(k);
 +#endif
      return 0;
@@ -607,8 +607,8 @@ index 023c2b47..72039513 100644
 -        else ft_c(16, "BARK EP", tcol);
 +        if (big_ok(BARK_TITLE, 236)) ft_big(16, BARK_TITLE, tcol);
 +        else ft_c(16, BARK_TITLE, tcol);
-+#if defined(BARK_BITE) && BARK_BITE
-+        ft_c(48, "BARK EP BY AARON REICHOW", scol);   /* (the credit: Bark Bite is BARK EP, slimmed) */
++#if defined(BARK_BYTE) && BARK_BYTE
++        ft_c(48, "BARK EP BY AARON REICHOW", scol);   /* (the credit: Bark Byte is BARK EP, slimmed) */
 +#else
          ft_c(48, "ELECTRIC PIANO + VIBES + MARIMBA", scol);
 +#endif
