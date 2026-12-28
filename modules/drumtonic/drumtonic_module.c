@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* DRUMTONIC: Federico Ciapi's (fc79) Drumtonic, a drum machine of 10 synthesized channels with a 64-step sequencer
- * (github.com/fc79/drumtonic, GPL-3.0-only), as a fm1-dock module: his FM-1 app (drumtonic/, copied and changed by
+ * (github.com/fc79/drumtonic, GPL-3.0-only), as a fm1-dock module: its FM-1 app (drumtonic/, copied and changed by
  * take.py: what and why is listed there and in README.md) on fm1-dock's host (dt_platform.h, dt_store.h, dt_app.h),
- * with the SMK-37's pads, faders and extra buttons (dt_smk.h). A port by others: not his release. */
+ * with the SMK-37's pads, faders and extra buttons (dt_smk.h). A port by others: not the author's release. */
 #include "drumtonic/drumtonic.c"
 
 static void render(int32_t *out, uint32_t n) { if (n == 256u) app_audio(out, n); }

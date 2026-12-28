@@ -1,13 +1,13 @@
 # DRUMTONIC
 
 [Drumtonic](https://github.com/fc79/drumtonic) by Federico Ciapi (fc79), GPL-3.0-only, as a fm1-dock module: a drum machine of
-ten synthesized drums and a 64-step sequencer. This is a **port by others, not his release**: what it changes is listed below, and
-problems with it belong on fm1-dock, not with him.
+ten synthesized drums and a 64-step sequencer. This is a **port by others, not the author's release**: what it changes is listed below, and
+problems with it belong on fm1-dock, not with Drumtonic's author.
 
 - **Taken from:** commit `082f49e2a919709864ea3c99e28e298a9254c25b` (2026-12-08), its FM-1 app.
-- **How:** `take.py` copies his files into `drumtonic/` and makes every change to them there; run it on a newer Drumtonic to
+- **How:** `take.py` copies Drumtonic's files into `drumtonic/` and makes every change to them there; run it on a newer Drumtonic to
   move to it (each edit checks that the text it changes is still there, once). Nothing in `drumtonic/` is edited by hand.
-- **New files, kept apart from his:** `dt_platform.h` (the dock's panel, screen, second core), `dt_store.h` (saves),
+- **New files, kept apart from Drumtonic's:** `dt_platform.h` (the dock's panel, screen, second core), `dt_store.h` (saves),
   `dt_app.h` (the main loop), `dt_smk.h` (the SMK-37's controls), `drumtonic_module.c`.
 
 ## On the SMK-37
@@ -30,14 +30,14 @@ ratchets, LFOs, songs and undo. The pages and their look.
 | | Drumtonic | here |
 | --- | --- | --- |
 | Reverb | CLASSIC, PLATE, HALL, ROOM, GATED; PRE DLY, MOD | CLASSIC, ROOM, GATED |
-| Delay | up to 1.49 s, TAPE | up to 1 s (a longer time plays at half, as his does past 1.49 s), no TAPE |
+| Delay | up to 1.49 s, TAPE | up to 1 s (a longer time plays at half, as Drumtonic does past 1.49 s), no TAPE |
 | FX pages | REVERB, REVERB 2, DELAY, DELAY 2, MASTER, COMP | REVERB, DELAY, SENDS, MASTER, COMP |
 | Saves | own flash sectors, also while playing | the dock's banks, once playing stops |
 | Older saves, MIDI backup, crash screen | yes | no |
 | Opening with the logo | yes | no (the logo is not under the GPL) |
 | Fonts | 4 bits a pixel, eight sizes | 2 bits a pixel, cropped, six sizes |
 | Sound out | 24 bits | 16 bits (the dock's) |
-| SMK-37 | his own app: 8 channels, 16 steps | the FM-1 app with new pad, fader and button controls (`dt_smk.h`) |
+| SMK-37 | an app of its own: 8 channels, 16 steps | the FM-1 app with new pad, fader and button controls (`dt_smk.h`) |
 
 No samples are in it, as in Drumtonic.
 
