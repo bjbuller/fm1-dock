@@ -21,12 +21,24 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   writes each hit to the cursor's step and moves on; hits at once share a step.
 * **One hit, one sound:** a hit by hand within 40 ms of the pattern's own of that sound is one strike with it. A pad's
   bounce (a second strike within 35 ms, or a much softer one within 80) isn't taken.
+* **Song** (SEQ again on PATTERN): up to 64 parts, each a pattern and how many times it plays: 1 to 99, or HOLD, until
+  the player goes on. PLAY there plays the song from the part chosen; at its END it starts over or stops. The knobs are
+  PART, PATTERN, TIMES and END; OCT+ adds a part, OCT- takes one out, ENV (CHORD) clears them. PLAY on any other page
+  plays one pattern round, as ever.
+  * The SMK-37's pads are the 16 patterns, a color each: the one playing bright, the song's next, the others that have
+    steps dim, and the one asked for blinks. Stopped, a pad adds its pattern as a part, and tapped again one time more.
+    Playing, it launches it: it starts when the pattern playing ends, and plays round until the next pad or the pedal.
+  * The sustain pedal starts the song on this page, and while it plays, on every page, goes on to the next part.
+    (Otherwise it is REC, below.)
+  * REC on this page records the performance: the parts wait for the pedal or a pad, and when it stops what was played,
+    with how often, is the song. OCT- then brings the one before back.
 * **SMK-37 pitch wheel:** how fast a held pad (or key) rolls: up a little 1/16, all the way 1/32, down a little 1/8, all
   the way 1/4; at rest it plays once. While playing, a roll keeps to the steps from the one it was struck on, swing
   too; with REC on each of its hits is recorded, a 1/32 as a step with a ratchet of two.
 * **SMK-37 mod wheel:** tightens the kit: down, every drum rings as it is set; further up, each one is cut shorter, its
   attack left whole. It isn't saved with the song, and it changes no DECAY.
-* **SMK-37 pedal** (the dock's OPTIONS > PEDAL): a sustain pedal is REC for as long as it is down. An expression pedal
+* **SMK-37 pedal** (the dock's OPTIONS > PEDAL): a sustain pedal is REC for as long as it is down (but the
+  song's, above). An expression pedal
   closes the master filter, toe down open, over whatever FILTER is set to; it isn't saved with the song.
 * **SMK-37 faders:** FADER BANK steps them through the knobs on screen, the levels of tracks 1-4, of 5-8, and the
   effects: the master FILTER and DRIVE, the chosen track's REVERB and DELAY.

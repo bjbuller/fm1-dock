@@ -205,12 +205,120 @@ static void roll_run(uint32_t n) { /* between the steps, and when stopped */
 static uint8_t tick6;    /* the clock's tick in the step: a step on every 6th */
 static int32_t swing_in; /* a swung step waiting: the frames until it plays (-1: none) */
 
+/* ---- the song */
+volatile uint8_t song_arm, song_cue, song_free, song_want, song_on, song_over, song_time, song_away;
+volatile int8_t song_part;
+volatile uint32_t song_bars;
+static uint8_t song_fresh; /* started: the first pattern is set already */
+
+int song_parts(void) {
+  int n = 0;
+  while (n < PARTS && song.part[n].pat) {
+    n++;
+  }
+  return n;
+}
+
+int pattern_used(int p) {
+  for (int t = 0; t < TRACKS; t++) {
+    for (int s = 0; s < STEPS; s++) {
+      if (song.pat[p].flag[t][s] & STEP_ON) {
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+
+typedef struct {
+  int part, time, away, pattern, over;
+} place_t;
+
+/* where the song is after the pattern playing: the same part again, the next, or what a pad asked for */
+static place_t song_ahead(void) {
+  int want = song_want, n = song_parts();
+  place_t a = {song_part, song_time < 255 ? song_time + 1 : 255, song_away, cur_pattern, 0};
+  if (want && want != SONG_NEXT) {
+    a.away = want;
+    a.time = 1;
+    a.pattern = want - 1;
+    return a;
+  }
+  if (!n) { /* no parts: the pedal goes through the patterns that have steps */
+    if (want) {
+      do {
+        a.pattern = (a.pattern + 1) % PATTERNS;
+      } while (a.pattern != cur_pattern && !pattern_used(a.pattern));
+      a.time = 1;
+    }
+    a.away = a.pattern + 1;
+    return a;
+  }
+  if (!want) {
+    if (a.away) {
+      return a;
+    }
+    a.part = a.part < 0 ? 0 : a.part >= n ? n - 1 : a.part;
+    int times = song.part[a.part].times;
+    if (song_free || !times || a.time <= times) {
+      a.pattern = song.part[a.part].pat - 1;
+      return a;
+    }
+  }
+  a.away = 0;
+  a.time = 1;
+  if (++a.part >= n) {
+    a.part = 0;
+    if (song.once) {
+      a.part = n - 1;
+      a.over = 1;
+      return a;
+    }
+  }
+  a.pattern = song.part[a.part].pat - 1;
+  return a;
+}
+
+int next_pattern(void) { return song_on ? song_ahead().pattern : song.pattern; }
+
+static void song_start(void) {
+  int n = song_parts();
+  song_on = song_arm;
+  song_part = (int8_t)(song_cue < n ? song_cue : 0);
+  song_time = song_fresh = 1;
+  song_away = (uint8_t)(n ? 0 : song.pattern + 1);
+  if (song_on && n) {
+    cur_pattern = (uint8_t)(song.part[song_part].pat - 1);
+  }
+}
+
 static void next_step(void) {
+  if (song_over) {
+    return;
+  }
   int len = song.length < 1 ? 1 : song.length > STEPS ? STEPS
                                                       : song.length;
   int s = play_step + 1 >= len ? 0 : play_step + 1;
   if (!s) {
-    cur_pattern = song.pattern;
+    if (!song_on) {
+      cur_pattern = song.pattern;
+    } else if (!song_fresh) {
+      place_t a = song_ahead();
+      song_want = 0;
+      if (a.over) {
+        song_over = 1;
+        for (int t = 0; t < TRACKS; t++) {
+          rat[t].left = 0;
+        }
+        return;
+      }
+      song_part = (int8_t)a.part;
+      song_time = (uint8_t)a.time;
+      song_away = (uint8_t)a.away;
+      cur_pattern = (uint8_t)a.pattern;
+    }
+    song_fresh = 0;
+    song_bars++;
   }
   play_step = (int8_t)s;
   const pattern_t *p = &song.pat[cur_pattern];
@@ -273,6 +381,7 @@ static void tick(void) {
 static void transport(int on, int resume) {
   static int8_t stop_step;
   static uint8_t stop_tick;
+  song_over = song_want = 0;
   for (int t = 0; t < TRACKS; t++) { /* (a roll held on goes from here) */
     held[t].from = nstep;
   }
@@ -291,6 +400,7 @@ static void transport(int on, int resume) {
   swing_in = -1;
   if (!resume) {
     cur_pattern = song.pattern;
+    song_start();
   }
 }
 

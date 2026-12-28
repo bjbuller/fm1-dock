@@ -39,15 +39,17 @@ enum { PG_PATTERN,
        PG_GLOBAL,
        PG_SCOPE, /* HOME: SCOPE, then MIX, then MIDI IN */
        PG_MIDI,
+       PG_SONG, /* SEQ again */
        PAGES };
-static const char *const PAGE_NAME[PAGES] = {"PATTERN", "SOUND", "MIX", "FX", "GLOBAL", "SCOPE", "MIDI IN"};
+static const char *const PAGE_NAME[PAGES] = {"PATTERN", "SOUND", "MIX", "FX", "GLOBAL", "SCOPE", "MIDI IN", "SONG"};
 /* the buttons by what they do. The SMK-37's labels differ (FOMAJAM's SMK-37 build): PATCH (the host's HOME) opens
  * the sound, PARA (EDIT) the mix, NOTE REPEAT (LFO) sets a ratchet */
 #define B_SOUND (board_smk ? BTN_HOME : BTN_EDIT)
 #define B_MIX (board_smk ? BTN_EDIT : BTN_HOME)
 #define B_RATCHET (board_smk ? BTN_LFO : BTN_ARP)
-static int page_btn(int p) { return p == PG_PATTERN ? BTN_SEQ : p == PG_SOUND ? B_SOUND : p == PG_FX ? BTN_FX : p == PG_GLOBAL ? BTN_GLO : B_MIX; }
+static int page_btn(int p) { return p == PG_PATTERN || p == PG_SONG ? BTN_SEQ : p == PG_SOUND ? B_SOUND : p == PG_FX ? BTN_FX : p == PG_GLOBAL ? BTN_GLO : B_MIX; }
 
+static int song_rec; /* REC on SONG: what is played becomes the song */
 static int page = PG_SCOPE, sub, track, cursor, rec; /* it starts on SCOPE: the keys play */
 static const theme_t *th;
 
@@ -68,6 +70,8 @@ enum { F_NUM,
        F_PROB,
        F_LOCK,
        F_LOCKSEMI,
+       F_TIMES,
+       F_END,
        F_NONE };
 enum { P_TUNE,
        P_DECAY,
@@ -109,6 +113,10 @@ enum { P_TUNE,
        P_SYNC, /* MIDI in */
        P_SELCH,
        P_RXCH,
+       P_PART, /* the song */
+       P_PPAT,
+       P_TIMES,
+       P_END,
        P_NONE, /* an empty knob */
        PARAMS };
 static const struct {
@@ -155,17 +163,24 @@ static const struct {
     [P_SYNC] = {"SYNC", 0, 1, F_SYNC},
     [P_SELCH] = {"SEL CH", 0, 16, F_INCH},
     [P_RXCH] = {"TRK CH", 0, 16, F_INCH},
+    [P_PART] = {"PART", 0, 0, F_STEP},
+    [P_PPAT] = {"PATTERN", 0, PATTERNS - 1, F_STEP},
+    [P_TIMES] = {"TIMES", 0, TIMES, F_TIMES}, /* 0: HOLD */
+    [P_END] = {"END", 0, 1, F_END},
     [P_NONE] = {"", 0, 0, F_NONE},
 };
 
 static int knobs[4];
+static int row; /* SONG: the part chosen */
 
 /* a voice of the cursor's step, or none (-1) */
 static int is_step_voice(int id) { return id == P_STVOICE || id == P_STVOICE2; }
 static int machine_of(int t) { return song.track[t].machine; }
 
 static int phi(int id) { /* a parameter's highest value */
-  return id == P_MACHINE                    ? machine_count() - 1
+  int n = id == P_PART ? song_parts() : 0;
+  return id == P_PART                       ? (n ? n - 1 : 0)
+         : id == P_MACHINE                  ? machine_count() - 1
          : id == P_VOICE || is_step_voice(id) ? machine_voices(machine_of(track)) - 1
                                             : PARAM[id].hi;
 }
@@ -222,7 +237,9 @@ static void pick_knobs(int *k) {
   static const uint8_t MIX[4] = {P_LEVEL, P_SEND, P_RSEND, P_MUTE};
   static const uint8_t FX[4][4] = {{P_SEND, P_RSEND, P_CSEND, P_DUCK}, {P_DTIME, P_DFDBK, P_RSIZE, P_RDAMP}, {P_CRATE, P_CDEPTH, P_PUMP, P_NONE}, {P_FILTER, P_RESO, P_DRIVE, P_DTYPE}};
   static const uint8_t GLOBAL[4][4] = {{P_BPM, P_SWING, P_LENGTH, P_THEME}, {P_CLOCK, P_CCOUT, P_NONE, P_NONE}, {P_SYNC, P_SELCH, P_RXCH, P_NONE}, {P_NONE, P_NONE, P_NONE, P_NONE}};
-  const uint8_t *src = page == PG_MIX || page >= PG_SCOPE ? MIX
+  static const uint8_t SONG[4] = {P_PART, P_PPAT, P_TIMES, P_END};
+  const uint8_t *src = page == PG_SONG ? SONG
+                       : page == PG_MIX || page >= PG_SCOPE ? MIX
                        : page == PG_FX                    ? FX[sub & 3]
                        : page == PG_GLOBAL                ? GLOBAL[sub & 3]
                        : page == PG_PATTERN               ? (sub == 2 ? DRUM_LAYER : sub ? DRUM_LOCK : DRUM_STEP)
@@ -301,6 +318,8 @@ static uint8_t *pbyte(int id) { /* the byte behind a parameter, if it is one */
       return &song.dtime;
     case P_DFDBK:
       return &song.dfdbk;
+    case P_END:
+      return &song.once;
   }
   return 0;
 }
@@ -329,6 +348,12 @@ static int pget(int id) {
       return pat()->ldecay[track][cursor];
     case P_MUTE:
       return song.mute >> track & 1;
+    case P_PART:
+      return row;
+    case P_PPAT: /* (no parts yet: the pattern there is) */
+      return song.part[row].pat ? song.part[row].pat - 1 : shown();
+    case P_TIMES:
+      return song.part[row].pat ? song.part[row].times : 1;
   }
   return 0;
 }
@@ -366,6 +391,15 @@ static void step_clear(pattern_t *p, int t, int s) { /* a rest: none of what the
   p->ltune[t][s] = p->ldecay[t][s] = NO_LOCK;
 }
 
+static uint32_t row_at; /* when it was chosen by hand: it follows what plays again a while later */
+static void row_to(int r) {
+  row = r;
+  row_at = millis();
+  if (!playing && song.part[row].pat) { /* (stopped, PATTERN shows it: SEQ goes there to edit it) */
+    song.pattern = (uint8_t)(song.part[row].pat - 1);
+  }
+}
+
 static void pset(int id, int v) {
   uint8_t *b = pbyte(id);
   if (b) {
@@ -378,6 +412,19 @@ static void pset(int id, int v) {
       song.track[track].keyed = (uint8_t)!machine_kit(v);
       song.track[track].voice = (uint8_t)nearest_voice(v, song.track[track].voice);
     }
+  } else if (id == P_PART) {
+    row_to(v);
+  } else if (id == P_PPAT) {
+    if (!song.part[row].pat) {
+      song.part[row].times = 1;
+    }
+    song.part[row].pat = (uint8_t)(v + 1);
+    row_to(row);
+  } else if (id == P_TIMES) {
+    if (song.part[row].pat) {
+      song.part[row].times = (uint8_t)v;
+    }
+    row_to(row);
   } else if (id == P_STEP) {
     cursor = v;
   } else if (id == P_STVEL) { /* on a rest: the step comes on too */
@@ -455,6 +502,17 @@ static void pformat(int id, int v, char *out) {
       break;
     case F_ONOFF:
       s = v ? "ON" : "OFF";
+      break;
+    case F_TIMES:
+      if (!v) {
+        s = "HOLD";
+        break;
+      }
+      out[0] = 'X';
+      format_int(out + 1, v);
+      return;
+    case F_END:
+      s = v ? "STOP" : "LOOP";
       break;
     case F_THEME:
       s = THEMES[v].name;
@@ -607,21 +665,23 @@ static uint32_t picked_at; /* when it last turned */
 
 static void draw_transport(void) {
   char s[12];
-  int next = picking >= 0 ? picking : song.pattern, queued = next != shown();
+  int want = playing && song_on ? song_want : 0;
+  int next = picking >= 0 ? picking : want && want != SONG_NEXT ? want - 1 : playing && song_on ? shown() : song.pattern, queued = next != shown();
   rect(166, 0, 74, HEAD_H, th->panel);
   s[0] = 'P';
   format_int(s + 1, (queued ? next : shown()) + 1);
   text(168, 4, s, queued ? th->accent : th->dim, FONT_SMALL);
   tempo_text(s);
   text(218 - text_width(s, FONT_SMALL), 4, s, song.sync ? th->accent : th->text, FONT_SMALL);
-  uint16_t c = rec ? RGB(255, 60, 60) : th->text;
+  int red = rec || song_rec;
+  uint16_t c = red ? RGB(255, 60, 60) : th->text;
   if (playing) {
     for (int i = 0; i < 6; i++) {
       rect(224 + i, 6 + i, 1, 13 - 2 * i, c);
       rect(224 + i, 6 + i, 1, 1, c);
     }
   } else {
-    rect(224, 7, 10, 10, rec ? c : th->dim);
+    rect(224, 7, 10, 10, red ? c : th->dim);
   }
 }
 
@@ -1081,6 +1141,72 @@ static void draw_global(void) {
   draw_cpu();
 }
 
+/* ---- SONG: what plays now and next, and the parts. Each pattern has a color of its own, on the pads too */
+static const uint16_t PAT_COLOR[PATTERNS] = {
+    RGB(255, 48, 40), RGB(255, 128, 0), RGB(255, 208, 0), RGB(168, 240, 0), RGB(40, 224, 40), RGB(0, 232, 136), RGB(0, 224, 224), RGB(0, 152, 255),
+    RGB(56, 80, 255), RGB(136, 64, 255), RGB(208, 48, 255), RGB(255, 40, 184), RGB(255, 112, 128), RGB(255, 176, 112), RGB(176, 208, 255), RGB(255, 255, 255)};
+#define ROWS 7
+static void pat_name(char *s, int p) {
+  s[0] = 'P';
+  format_int(s + 1, p + 1);
+}
+static void draw_song(void) {
+  char s[16];
+  int n = song_parts(), live = playing && song_on, now = live ? shown() : song.part[row].pat ? song.part[row].pat - 1 : shown();
+  rect(0, BODY_Y, SCREEN_W, BODY_H, th->bg);
+  rect(4, 28, 62, 34, PAT_COLOR[now]); /* now */
+  pat_name(s, now);
+  text_center(4, 62, 29, s, th->bg, FONT_BIG);
+  int times = live && !song_away && song_part >= 0 && song_part < n ? song.part[song_part].times : 0, i = 0;
+  if (live) {
+    put(s, &i, "TIME ");
+    put_int(s, &i, song_time);
+    if (times && !song_free) {
+      put(s, &i, " OF ");
+      put_int(s, &i, times);
+    }
+    s[i] = 0;
+    text(74, 28, s, th->text, FONT_SMALL);
+    int want = song_want, last = !song_free && times && song_time >= times;
+    i = 0;
+    if (want || last) {
+      int p = next_pattern(), end = song.once && !song_away && song_part >= n - 1 && (!want || want == SONG_NEXT);
+      put(s, &i, end ? "THEN IT ENDS" : "NEXT P");
+      if (!end) {
+        put_int(s, &i, p + 1);
+      }
+    } else {
+      put(s, &i, song_away ? "PEDAL GOES ON" : !times || song_free ? "UNTIL THE PEDAL" : "");
+    }
+    s[i] = 0;
+    text(74, 45, s, want || last ? th->accent : th->dim, FONT_SMALL);
+  } else {
+    put_int(s, &i, n);
+    put(s, &i, n == 1 ? " PART" : " PARTS");
+    s[i] = 0;
+    text(74, 28, s, th->text, FONT_SMALL);
+    text(74, 45, song_rec ? "PLAY RECORDS IT" : n ? "PLAY STARTS HERE" : "TAP PADS TO ADD", song_rec ? RGB(255, 60, 60) : th->dim, FONT_SMALL);
+  }
+  int top = row < ROWS - 2 || n <= ROWS ? 0 : row > n - 3 ? n - ROWS : row - ROWS + 3;
+  for (int k = 0; k < ROWS && top + k < n; k++) {
+    int r = top + k, y = 68 + k * 16, p = song.part[r].pat - 1, on = live && !song_away && r == song_part;
+    if (r == row) {
+      rect(0, y, SCREEN_W, 16, th->panel);
+      rect(0, y, 3, 16, th->accent);
+    }
+    format_int(s, r + 1);
+    text(24 - text_width(s, FONT_SMALL), y, s, on ? th->text : th->dim, FONT_SMALL);
+    rect(32, y + 2, 12, 12, PAT_COLOR[p]);
+    pat_name(s, p);
+    text(50, y, s, th->text, FONT_SMALL);
+    pformat(P_TIMES, song.part[r].times, s);
+    text(82, y, s, on ? th->accent : th->text, FONT_SMALL);
+    for (int q = 0; q < song.part[r].times && q < 16; q++) { /* a mark a time, lit as they go by */
+      rect(122 + q * 7, y + 4, 5, 8, on && q < song_time ? PAT_COLOR[p] : th->off);
+    }
+  }
+}
+
 static void draw_body(void) {
   playhead_drawn = -1;
   rect(0, HEAD_H, SCREEN_W, KNOB_Y - HEAD_H, th->bg);
@@ -1100,6 +1226,8 @@ static void draw_body(void) {
     draw_scope(1);
   } else if (page == PG_MIDI) {
     draw_midi(1);
+  } else if (page == PG_SONG) {
+    draw_song();
   } else {
     draw_global();
   }
@@ -1123,7 +1251,6 @@ static void draw_all(void) {
 /* ---- changing things */
 static int dirty, save_pending;
 static uint32_t stopped_at; /* a save waits for the sound to stop */
-static uint32_t ask_until;  /* a question is up (clear the pattern?) until then: OCT+ yes, OCT- no */
 
 static void set_page(int p) {
   if (p != page) {
@@ -1195,7 +1322,11 @@ static void changed(int id) { /* a parameter changed: show it where it shows */
       draw_body();
     }
   }
-  if (id == P_STEP || id == P_MACHINE || id == P_VOICE || is_step_voice(id)) { /* the other knobs show this step, this machine */
+  if (page == PG_SONG && id >= P_PART && id <= P_END) {
+    draw_song();
+    draw_transport();
+  }
+  if (id == P_STEP || (id >= P_PART && id <= P_END) || id == P_MACHINE || id == P_VOICE || is_step_voice(id)) { /* the other knobs show this step, this machine */
     draw_knobs();
   } else {
     for (int k = 0; k < 4; k++) {
@@ -1294,7 +1425,7 @@ static void record(int t, int v, int vel) {
     s = step_nearest(&early);
     if (early) {
       step_played(t, s, v); /* (first: the step may come any moment) */
-      p = s ? p : &song.pat[song.pattern];
+      p = s ? p : &song.pat[next_pattern()];
     }
   } else if (struck_t >= 0 && millis() - struck_at < 40) { /* struck together with the one before: its step */
     s = struck_s;
@@ -1447,12 +1578,181 @@ static void keys_play(void) {
  * chosen all 16 play it, 1..8 the top row, 9..16 the bottom one, until another track is chosen (SELECT) */
 static int pads_slices(void) { return !machine_kit(machine_of(track)); }
 
+/* ---- the song, by hand */
+static uint32_t ask_until;  /* a question is up (clear the pattern?) until then: OCT+ yes, OCT- no */
+static int ask_what; /* a question's: ASK_* */
+enum { ASK_CLEAR, ASK_CLEAR_SONG, ASK_TAKE };
+static void song_show(void) { /* (after its parts changed) */
+  dirty = 1;
+  if (page == PG_SONG) {
+    draw_song();
+    draw_knobs();
+    draw_transport();
+  }
+}
+static int part_add(int at, int pat, int times) { /* a part before part at. 0: there is no room */
+  int n = song_parts();
+  if (n >= PARTS) {
+    toast("SONG IS FULL");
+    return 0;
+  }
+  for (int i = n; i > at; i--) {
+    song.part[i] = song.part[i - 1];
+  }
+  song.part[at] = (part_t){(uint8_t)(pat + 1), (uint8_t)times};
+  if (song_part >= at) { /* (what plays stays what plays) */
+    song_part++;
+  }
+  return 1;
+}
+static void part_remove(int at) {
+  int n = song_parts();
+  if (at >= n) {
+    return;
+  }
+  if (playing && song_on && !song_away && song_part == at) { /* the one playing: it goes on, then the one after it */
+    song_away = (uint8_t)(cur_pattern + 1);
+  }
+  if (song_part >= at) {
+    song_part--;
+  }
+  for (int i = at; i < n - 1; i++) {
+    song.part[i] = song.part[i + 1];
+  }
+  song.part[n - 1] = (part_t){0, 0};
+  row_to(at < n - 1 ? at : n > 1 ? n - 2 : 0);
+}
+
+/* a pattern is playing round, started elsewhere: from here the song's pads and pedal lead it, the part chosen next */
+static void song_join(void) {
+  if (playing && !song_on) {
+    song_part = (int8_t)(row - 1);
+    song_away = (uint8_t)(cur_pattern + 1);
+    song_time = 1;
+    song_want = 0;
+    song_on = 1;
+  }
+}
+static void song_ask(int what) { /* what plays after this pattern: 1 + a pattern, or SONG_NEXT */
+  char s[16] = "NEXT PART";
+  song_join();
+  song_want = (uint8_t)what;
+  if (what != SONG_NEXT) {
+    pat_name(s + 5, what - 1);
+  }
+  toast(s);
+  draw_transport();
+}
+static void song_pad(int p) { /* playing: that pattern next. Stopped: it is added, or, tapped again, once more */
+  if (playing) {
+    song_ask(p + 1);
+    return;
+  }
+  part_t *q = &song.part[row];
+  if (q->pat == p + 1 && q->times) {
+    q->times = (uint8_t)(q->times < TIMES ? q->times + 1 : TIMES);
+    row_to(row);
+  } else if (part_add(song_parts() ? row + 1 : 0, p, 1)) {
+    row_to(song_parts() > 1 ? row + 1 : 0);
+  }
+  song_show();
+}
+
+/* REC on SONG: each pattern as it goes by, and how often. When it stops they are the song (the one before is kept
+ * until the question is answered) */
+static part_t take[PARTS], before[PARTS];
+static int taking, take_n;
+static void parts_copy(part_t *to, const part_t *from) {
+  for (int i = 0; i < PARTS; i++) {
+    to[i] = from[i];
+  }
+}
+static void take_end(void) {
+  taking = song_rec = song_free = 0;
+  if (take_n) {
+    parts_copy(before, song.part);
+    for (int i = take_n; i < PARTS; i++) {
+      take[i] = (part_t){0, 0};
+    }
+    parts_copy(song.part, take);
+    row = 0;
+    if (playing) { /* (REC off on the way: it is in its last part) */
+      song_away = 0;
+      song_part = (int8_t)(take_n - 1);
+      song_time = take[take_n - 1].times;
+    } else {
+      row_to(0);
+    }
+    ask_what = ASK_TAKE;
+    ask_until = millis() + 8000;
+    toast("KEEP? OCT-=NO");
+    toast_until = ask_until;
+  }
+  song_show();
+}
+static void song_watch(void) {
+  static uint32_t seen;
+  static uint8_t was, cue;
+  uint32_t bars;
+  int p, live = playing && song_on;
+  do { /* (audio() may start a pattern meanwhile) */
+    bars = song_bars;
+    p = cur_pattern;
+  } while (bars != song_bars);
+  song_arm = page == PG_SONG;
+  if (song_over) {
+    clock_stop();
+  }
+  if (!live) {
+    if (was) { /* back to where it was started */
+      row = cue < song_parts() ? cue : 0;
+    }
+    song_cue = cue = (uint8_t)row;
+  } else {
+    song.pattern = (uint8_t)p;
+  }
+  was = (uint8_t)live;
+  song_free = (uint8_t)song_rec;
+  if (live && song_rec) {
+    if (!taking) {
+      taking = 1;
+      take_n = 0;
+      seen = play_step >= 0 && bars ? bars - 1 : bars;
+    }
+    for (; seen != bars; seen++) {
+      if (take_n && take[take_n - 1].pat == p + 1 && take[take_n - 1].times < TIMES) {
+        take[take_n - 1].times++;
+      } else if (take_n < PARTS) {
+        take[take_n++] = (part_t){(uint8_t)(p + 1), 1};
+      }
+    }
+  } else if (taking) {
+    take_end();
+  }
+  if (live && !song_away && song_part >= 0 && millis() - row_at > 3000) {
+    row = song_part;
+  }
+  /* the page, when something on it changed */
+  static uint32_t drawn;
+  uint32_t now = (uint32_t)(live | song_rec << 1 | song_away << 2 | song_want << 8 | song_time << 16) ^ (uint32_t)(song_part * 64 + row) << 20;
+  if (now != drawn) {
+    drawn = now;
+    if (page == PG_SONG) {
+      draw_song();
+      draw_knobs();
+    }
+    draw_transport();
+  }
+}
+
 static void pads(void) {
   for (int p = 0; p < PAD_COUNT; p++) {
     if (!pad_pressed(p)) {
       continue;
     }
-    if (page == PG_PATTERN && !rec) {
+    if (page == PG_SONG) {
+      song_pad(p);
+    } else if (page == PG_PATTERN && !rec) {
       if (p < song.length) {
         step_toggle(p);
       }
@@ -1492,6 +1792,10 @@ static void set_playing(int on) { /* the engine starts and stops with the clock 
 
 static void set_pattern(int pt) {
   picking = -1;
+  if (playing && song_on) { /* the song leads: as a pad on SONG */
+    song_ask(pt + 1);
+    return;
+  }
   if (pt != song.pattern && pt >= 0 && pt < PATTERNS) {
     song.pattern = (uint8_t)pt;
     dirty = 1;
@@ -1680,12 +1984,24 @@ static void bend_in(int v) { /* -8192 .. 8191 */
   }
 }
 
-static void set_rec(int on) {
+static void rec_drums(int on) {
   if (rec != on) {
     rec = on;
     toast(rec ? "REC ON" : "REC OFF");
     draw_transport();
   }
+}
+static void set_rec(int on) {
+  if (page == PG_SONG) { /* the song's own */
+    if (song_rec != on) {
+      song_rec = on;
+      song_join();
+      toast(on ? "SONG REC ON" : "SONG REC OFF");
+      draw_transport();
+    }
+    return;
+  }
+  rec_drums(on);
 }
 
 static void tighten(int val) { /* the mod wheel: played, not saved with the song */
@@ -1710,8 +2026,17 @@ static int pedals_in(int cc, int val) { /* 1: it was one's, or the mod wheel's *
     pedal_filter = (uint8_t)(val >= 126 ? 64 : 8 + val * 56 / 127);
   } else if (cc == 64) {
     if (down != (val >= 64)) {
+      static int recs;
       down = val >= 64;
-      set_rec(down);
+      if (down && playing && (song_on || page == PG_SONG)) { /* the song: on to the next part */
+        song_ask(SONG_NEXT);
+      } else if (down && page == PG_SONG) {
+        set_playing(1);
+      } else if (down) {
+        set_rec(recs = 1);
+      } else if (recs) {
+        rec_drums(recs = 0);
+      }
     }
   }
   return cc == 1 || cc == 11 || cc == 64;
@@ -1868,7 +2193,7 @@ static void pick_kit(int d) {
 /* a pad held and < >: that track's kit alone, heard at once. -1: no pad is held that is a track's */
 static int pad_track(void) {
   for (int p = 0; p < PAD_COUNT; p++) {
-    if (pad_held(p) && !(page == PG_PATTERN && !rec) && !pads_slices()) {
+    if (pad_held(p) && page != PG_SONG && !(page == PG_PATTERN && !rec) && !pads_slices()) {
       return p & 7;
     }
   }
@@ -1917,6 +2242,10 @@ static void sanitize(void) {
     }
   }
   song.pattern = song.pattern < PATTERNS ? song.pattern : 0;
+  for (int i = 0, end = 0; i < PARTS; i++) {
+    end |= !song.part[i].pat || song.part[i].pat > PATTERNS;
+    song.part[i] = end ? (part_t){0, 0} : (part_t){song.part[i].pat, song.part[i].times > TIMES ? TIMES : song.part[i].times};
+  }
   for (int t = 0; t < TRACKS; t++) {
     song.track[t].voice = (uint8_t)nearest_voice(machine_of(t), song.track[t].voice);
   }
@@ -2052,7 +2381,16 @@ static void leds(void) {
   for (int i = 0; i < PAD_COUNT; i++) {
     int lvl;
     uint32_t rgb = 0;
-    if (page == PG_PATTERN && !rec) {
+    if (page == PG_SONG) { /* a pattern each: playing, asked for (it blinks), in the song, with steps, empty */
+      int live = playing && song_on, now_on = live ? i == cur_pattern : playing ? i == shown() : song.part[row].pat == i + 1;
+      int asked = live && song_want == i + 1 && (now >> 7 & 1), in = 0;
+      for (int k = 0; k < PARTS && song.part[k].pat; k++) {
+        in |= song.part[k].pat == i + 1;
+      }
+      int used = in || pattern_used(i);
+      lvl = now_on || asked ? 1 : used ? 2 : 0;
+      rgb = pad_rgb(PAT_COLOR[i], now_on || asked ? PAD_HIT : in ? 90 : used ? 24 : 0);
+    } else if (page == PG_PATTERN && !rec) {
       lvl = i >= song.length ? 0 : i == play_step ? 1 : (steps >> i & 1) ? 2 : 0;
       if (i >= song.length) {
         rgb = 0;
@@ -2087,10 +2425,10 @@ static void leds(void) {
   led_button(B_RATCHET, page == PG_PATTERN && (pat()->flag[track][cursor] & (STEP_ON | STEP_RAT)) > STEP_ON);
   led_button(BTN_SEL, subpages() > 1 && sub);
   led_button(BTN_PLAY, playing && (play_step & 3) != 3);
-  led_button(BTN_REC, rec);
+  led_button(BTN_REC, page == PG_SONG ? song_rec : rec);
   led_button(BTN_SAVE, dirty);
-  led_button(BTN_OCT_DOWN, ask_until ? 1 : song.pattern > 0); /* both lit: they answer */
-  led_button(BTN_OCT_UP, ask_until ? 1 : song.pattern < PATTERNS - 1);
+  led_button(BTN_OCT_DOWN, ask_until || page == PG_SONG ? 1 : song.pattern > 0); /* both lit: they answer */
+  led_button(BTN_OCT_UP, ask_until || page == PG_SONG ? 1 : song.pattern < PATTERNS - 1);
   led_button(BTN_KNOB_BANK, subpages() > 1);
   led_button(BTN_FADER_BANK, fbank != 0);
   led_button(BTN_LEFT, 1);
@@ -2103,8 +2441,13 @@ void loop(void) {
   static uint16_t hits_seen[TRACKS];
   uint32_t now = millis();
   /* the buttons */
-  if (button_pressed(BTN_SEQ)) {
-    set_page(PG_PATTERN);
+  if (button_pressed(BTN_SEQ)) { /* PATTERN, and again: SONG */
+    if (page == PG_PATTERN) {
+      rec_drums(0);
+      set_page(PG_SONG);
+    } else {
+      set_page(PG_PATTERN);
+    }
   }
   if (button_pressed(B_SOUND)) {
     set_page(PG_SOUND);
@@ -2120,7 +2463,26 @@ void loop(void) {
     set_page(PG_GLOBAL);
   }
   int answered = 0;                              /* an OCT press that answered a question does not change the octave */
-  if (ask_until && button_pressed(BTN_OCT_UP)) { /* yes: clear the pattern */
+  if (ask_until && ask_what != ASK_CLEAR && (button_pressed(BTN_OCT_UP) || button_pressed(BTN_OCT_DOWN) || (int32_t)(now - ask_until) >= 0)) {
+    int yes = button_pressed(BTN_OCT_UP), no = button_pressed(BTN_OCT_DOWN);
+    answered = yes || no;
+    ask_until = 0;
+    if (ask_what == ASK_CLEAR_SONG && yes) {
+      for (int i = 0; i < PARTS; i++) {
+        song.part[i] = (part_t){0, 0};
+      }
+      row = 0;
+      song_away = (uint8_t)(cur_pattern + 1);
+      toast("SONG CLEARED");
+    } else if (ask_what == ASK_TAKE && no) {
+      parts_copy(song.part, before);
+      row = 0;
+      toast("OLD SONG BACK");
+    } else {
+      toast("KEPT");
+    }
+    song_show();
+  } else if (ask_until && button_pressed(BTN_OCT_UP)) { /* yes: clear the pattern */
     pattern_t *p = pat();
     for (int t = 0; t < TRACKS; t++) {
       for (int k = 0; k < STEPS; k++) {
@@ -2140,6 +2502,7 @@ void loop(void) {
     toast("KEPT");
   }
   if (button_pressed(BTN_ENV)) { /* clear the pattern? */
+    ask_what = page == PG_SONG ? ASK_CLEAR_SONG : ASK_CLEAR;
     ask_until = now + 4000;
     toast("CLEAR? OCT+");
     toast_until = ask_until;
@@ -2190,7 +2553,7 @@ void loop(void) {
     }
   }
   if (button_pressed(BTN_REC)) {
-    set_rec(!rec);
+    set_rec(page == PG_SONG ? !song_rec : !rec);
   }
   if (button_pressed(BTN_SAVE)) {
     if (playing) {
@@ -2201,7 +2564,17 @@ void loop(void) {
       stopped_at = now - 1000;
     }
   }
-  if (!ask_until && !answered) { /* OCT- OCT+: the pattern before, after (a drum machine has no octave) */
+  if (!ask_until && !answered && page == PG_SONG) { /* OCT+: another part after this one, OCT-: this one out */
+    if (button_pressed(BTN_OCT_UP) && part_add(song_parts() ? row + 1 : 0, pget(P_PPAT), 1)) {
+      row_to(song_parts() > 1 ? row + 1 : 0);
+      toast("PART ADDED");
+      song_show();
+    } else if (button_pressed(BTN_OCT_DOWN) && song_parts()) {
+      part_remove(row);
+      toast("PART REMOVED");
+      song_show();
+    }
+  } else if (!ask_until && !answered) { /* OCT- OCT+: the pattern before, after (a drum machine has no octave) */
     pick_pattern(button_pressed(BTN_OCT_UP) - button_pressed(BTN_OCT_DOWN));
   }
 
@@ -2239,6 +2612,7 @@ void loop(void) {
   }
   midi_in();
   record_rolls();
+  song_watch();
   faders();
   if (page == PG_SCOPE) {
     draw_scope(0);

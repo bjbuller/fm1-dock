@@ -50,6 +50,14 @@ typedef struct {
   uint8_t two[TRACKS][STEPS]; /* bits 0-4: the second voice + 1, 0: none; bits 5-7: the rest of VEL2 (of 16 levels) */
 } more_t;
 
+/* a part of the song: a pattern, and how many times it plays */
+#define PARTS 64
+#define TIMES 99
+typedef struct {
+  uint8_t pat;   /* 1 + the pattern; 0: the song's parts end here */
+  uint8_t times; /* 1..TIMES; 0 (HOLD): until the pedal or a pad */
+} part_t;
+
 /* the whole song: it is what SAVE keeps too */
 typedef struct {
   uint8_t version, bpm, swing, length, theme, dtime, dfdbk, drive;
@@ -68,6 +76,9 @@ typedef struct {
   uint8_t spare[8];
   pattern_t pat[PATTERNS];
   more_t more[PATTERNS];
+  part_t part[PARTS]; /* (later still: none in a song saved before) */
+  uint8_t once;       /* after the last part, 0: from the top again, 1: stop */
+  uint8_t spare2[7];
 } song_t;
 
 _Static_assert(sizeof(song_t) <= 2 * 8176, "the song must fit in two of the dock's banks");
@@ -93,6 +104,20 @@ extern volatile uint8_t cpu_load, cpu_peak; /* how much of each block's time aud
 #define SCOPE_LEN 1024
 extern int16_t scope[SCOPE_LEN];   /* the last of the output, for the screen's oscilloscope */
 extern volatile uint32_t scope_at; /* where the next frame goes (it only counts up) */
+
+/* the song: the patterns in the order of its parts. A start on the SONG page plays it (song_arm), from part song_cue.
+ * Whatever is asked for (song_want) comes when the pattern playing ends */
+#define SONG_NEXT 255
+extern volatile uint8_t song_arm, song_cue;  /* loop()'s */
+extern volatile uint8_t song_free;           /* 1: the parts don't end by themselves (REC: the player says when) */
+extern volatile uint8_t song_want;           /* 1 + a pattern, or SONG_NEXT: the next part; 0: nothing */
+extern volatile uint8_t song_on, song_over;  /* it is what plays; it has ended (loop() stops the clock) */
+extern volatile int8_t song_part;            /* the part playing, or, away from the list, the last one that did */
+extern volatile uint8_t song_time, song_away; /* which time it is, from 1; 1 + a pattern launched on its own */
+extern volatile uint32_t song_bars;          /* patterns started, ever */
+int song_parts(void);
+int pattern_used(int p);
+int next_pattern(void);                      /* what plays when this one ends */
 
 void engine_tempo(void);             /* after the tempo or the delay time change */
 void live_on(int t, int v, int vel); /* play track t now: a drum voice */

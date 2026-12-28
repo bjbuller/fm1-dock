@@ -302,6 +302,72 @@ def controls():
     check("fx faders", got == (90, 91, 92, 93), f"FADER BANK three times: FILTER, DRIVE, REVERB, DELAY {got}")
 
 
+PARTS = MORE + 16 * 256
+
+
+def parts_of(banks):
+    """a saved song's parts: [(pattern from 1, times)], and what it does at the end"""
+    song, out = song_of(banks), []
+    for i in range(64):
+        if not song[PARTS + 2 * i]:
+            break
+        out.append((song[PARTS + 2 * i], song[PARTS + 2 * i + 1]))
+    return out, song[PARTS + 128]
+
+
+def songs():
+    """the SONG page: patterns in a row, by themselves, by the pedal, by the pads, and a performance recorded"""
+    banks = OUT / "fomadrums-banks6.bin"
+    page = "T 50\nE 1 200\nT 60\nE 1 200\nT 100\nB 11\nb 11\nT 150\nB 11\nb 11\nT 200\n"       # 250 BPM: a pattern is 0.96 s
+    tap = lambda t, *ps: "".join(f"T {t + 100 * i}\nP {q - 1} 100\n" for i, q in enumerate(ps))
+    press = lambda t, b: f"T {t}\nB {b}\nb {b}\n"
+    pedal = lambda t: f"T {t}\nM 0xb0 64 127\nT {t + 60}\nM 0xb0 64 0\n"
+    build = page + tap(300, 1, 1, 3, 2) + "T 700\nE 2 -9\nT 750\n"                          # P1 x2, P3, P2; back to the first part
+    def bars(script, n, t0=1000):                                                      # which pattern plays in each bar
+        marks = sorted((t0 + 960 * i + 480, f"SHOT b{i}\n") for i in range(n))
+        lines, t, out = script.splitlines(), 0, []
+        for ln in lines + ["T 99999"]:
+            if ln.startswith("T "):
+                while marks and marks[0][0] <= int(ln[2:]):
+                    m = marks.pop(0)
+                    out += [f"T {m[0]}", m[1].strip()]
+                if ln == "T 99999":
+                    break
+            out.append(ln)
+        pads, x = run("song", "smkrgb", "\n".join(out) + "\n", None, banks)
+        return [[i + 1 for i, c in enumerate(pads[f"b{b} rgb"]) if max(c) == 255] for b in range(n)], x
+    play = press(1000, 12)
+    banks.unlink(missing_ok=True)
+    got, _ = bars(build + play, 6)
+    check("song", got == [[1], [1], [3], [2], [1], [1]], f"pads tapped 1 1 3 2: the song plays them, round: {got}")
+    got, x = bars(build + "T 800\nE 5 5\nT 850\n" + play, 6)
+    check("song ends", got[:4] == [[1], [1], [3], [2]] and peak(x, 5.6, 6.6) < 300, f"END on STOP: silent after the last part ({peak(x, 5.6, 6.6)})")
+    hold = build + "T 800\nE 4 -9\nT 850\n"
+    got, _ = bars(hold + play + pedal(3300) + pedal(4300) , 6)
+    check("pedal", got == [[1], [1], [1], [3], [2], [1]], f"the first part on HOLD: the pedal, in its third time and in the next part's, goes on when it ends: {got}")
+    got, _ = bars(build + pedal(1000) + tap(1500, 5) + pedal(4300), 6)
+    check("pads launch", got == [[1], [5], [5], [5], [3], [2]], f"started with the pedal; pad 5 plays round until the pedal goes on with the next part: {got}")
+    # a performance: REC, played from the list, the pedal and a pad saying when; it becomes the song
+    banks.unlink(missing_ok=True)
+    s = press(900, 13) + play + tap(1500, 4) + pedal(4300) + press(7000, 12) + "T 7200\n"
+    bars(build + s + press(7300, 1) + press(7500, 9) + "T 8600\n", 1)
+    got = parts_of(banks)
+    check("song recorded", got == ([(1, 1), (4, 3), (3, 3)], 0), f"as it was played, with how often: {got}")
+    saved, _ = bars("T 300\nB 11\nb 11\nT 400\nB 11\nb 11\n" + play, 5)
+    check("song saved", saved == [[1], [4], [4], [4], [3]], f"and it is there after a restart: {saved}")
+    banks.unlink(missing_ok=True)
+    run("undo", "smk", build + s + press(7300, 0) + press(7500, 9) + "T 8600\n", None, banks)
+    check("song kept", parts_of(banks)[0] == [(1, 2), (3, 1), (2, 1)], f"OCT- after it: the song before is back {parts_of(banks)[0]}")
+    # editing: a part more, one out
+    banks.unlink(missing_ok=True)
+    run("edit", "smk", build + press(800, 1) + "E 3 6\nT 850\nE 4 3\nT 900\nE 2 1\nT 950\n" + press(1000, 0) + press(1100, 9) + "T 2000\n", None, banks)
+    check("song edited", parts_of(banks)[0] == [(1, 2), (7, 4), (2, 1)], f"OCT+ a part (PATTERN, TIMES set), OCT- one out: {parts_of(banks)[0]}")
+    # from another page the pedal is still the song's while it plays: the drums are there to play, and REC isn't touched
+    banks.unlink(missing_ok=True)
+    got, _ = bars(hold + play + press(1200, 6) + pedal(1500) + press(2900, 11) + press(3000, 11), 4)
+    check("pedal anywhere", got[2:] == [[2], [1]], f"on SCOPE while the song plays: past the held part ({got[2:]})")
+
+
 def colors():
     """the pads' colors, on a host that has them: the screen's"""
     kit = make_break()
@@ -379,6 +445,7 @@ def main():
     breaks()
     layers()
     controls()
+    songs()
     colors()
     pops()
     print(f"{len(failures)} failed" if failures else "all ok")
