@@ -4,10 +4,6 @@ A drum machine module for fm1-dock (FM-1 and SMK-37), built on David Konsumer's
 [FOMAJAM](https://github.com/konsumer/fomajam): FOMAJAM's sequencer and drum machines, with Hortator's
 E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you add and remove one at a time.
 
-It was called FOMADRUMS until build 16. Kits made for that (FOMAKIT .. FOMAKIT8) still work. Songs are kept by the
-module's name, so they stay with the old one: the Kit Maker page has a button that brings them over, with both modules on
-the synth, or from a file the dock's page made.
-
 * **Look:** THUMPKIN's own (THEME SAGA): a dwarf at his war drum on SONG, an emblem behind each drum on KIT, a company on
   the march under PATTERN's grid, in ink on black. FOMAJAM's other themes are still there, and color all of it. The
   pictures and the fonts are made by `art.py`.

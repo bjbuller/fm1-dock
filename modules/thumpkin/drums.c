@@ -115,7 +115,7 @@ void drums_store(void) {
     ukit[k].count = 0;
     keyed[k] = 0;
     const uint8_t *b = pack_data(PACK[k], &n);
-    if (!b) { /* a kit made for FOMADRUMS, THUMPKIN's name until its build 16 */
+    if (!b) { /* the slot's older name */
       b = pack_data(OLD_PACK[k], &n);
     }
     store_kit(&ukit[k], b, n);

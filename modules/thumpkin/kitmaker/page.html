@@ -20,7 +20,7 @@ header a { margin-left:auto; padding:8px 0 8px 16px; text-transform:uppercase; t
 #pitch { padding-top:20px; } #pitch p:first-child { margin-top:0; font:36px/42px "Thumpkin Hand",Georgia,serif; text-transform:uppercase; }
 section { margin-top:32px; }
 section > h2 { padding:8px 16px; }
-#drop { --c:#cf4a41; } #kit { --c:#dcb640; } #out { --c:#41a788; } #more { --c:#6f8cdb; } #old { --c:#dc843a; }
+#drop { --c:#cf4a41; } #kit { --c:#dcb640; } #out { --c:#41a788; } #more { --c:#6f8cdb; }
 h2 span { background:var(--c); margin:-8px 0 -8px -16px; padding:8px 16px; display:inline-block; }
 section > h2 { background:none; border-bottom:2px solid var(--off); }
 #pitch { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:0 32px; align-items:end; } #pitch .dwarf { width:260px; aspect-ratio:128/134; background:var(--ink); -webkit-mask:var(--dwarf) 0 0/100% 100%; mask:var(--dwarf) 0 0/100% 100%; }
@@ -111,17 +111,6 @@ footer { margin-top:64px; height:112px; background:var(--ink); -webkit-mask:var(
   <p class="dim" >Save your song on the synth before you send. Sending a kit restarts Thumpkin, and an unsaved song is lost.</p>
   <progress id="bar" max="1" value="0" hidden></progress>
   <p id="say" role="status"></p>
-</section>
-
-<section id="old">
-  <h2><span>Coming from FomaDrums?</span></h2>
-  <p>Thumpkin is FomaDrums with a new name and a new look. Your kits still work. Your songs need one move:</p>
-  <div class="row">
-    <button id="move">Bring my songs over USB</button>
-    <label class="file">Or change a song file (.hbk)<input id="hbk" type="file" accept=".hbk"></label>
-  </div>
-  <p class="dim">Over USB, keep both FomaDrums and Thumpkin on the synth until it's done. It replaces the songs saved in Thumpkin, leaves the old ones alone, and saves you a copy of the songs as a file first.</p>
-  <p id="oldsay" role="status"></p>
 </section>
 
 <section id="more">
