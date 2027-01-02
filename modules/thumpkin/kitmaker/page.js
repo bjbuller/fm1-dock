@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The page: a .zip or loose samples in, each on the drum its file name says, and the kit out over USB (fm1-dock's
 // deploys, docs/dock.js) or as a file.
-import { CMD, Dock, status } from "../../../docs/dock.js";
+import { CMD, Dock, hbkPack, hbkUnpack, status } from "../../../docs/dock.js";
 import { bank, bounds, clean, decode, dock, drumOf, encode, guess, pcm16, PEAK, peakOf, render, slotName, unzip } from "./kit.js";
 
 const $ = (id) => document.getElementById(id);
 const RATE = 44100, LONGEST = 30;                    // seconds kept of a sample
-// the kit's eight drums, in THUMPKIN' order and colors
-const LANES = [["BD", "KICK", "#ff4d4d"], ["SD", "SNARE", "#ff8c1a"], ["CH", "HAT", "#ffd21f"], ["OH", "OPEN", "#9be33a"],
-  ["CP", "CLAP", "#2ed39a"], ["LT", "TOM", "#22c3e6"], ["RS", "RIM", "#4d8bff"], ["CY", "CYMBAL", "#a36bff"]];
+// the kit's eight drums, in THUMPKIN's order and colors
+const LANES = [["BD", "KICK", "#cf4a41"], ["SD", "SNARE", "#dc843a"], ["CH", "HAT", "#dcb640"], ["OH", "OPEN", "#8cab48"],
+  ["CP", "CLAP", "#41a788"], ["LT", "TOM", "#3f98b6"], ["RS", "RIM", "#6f8cdb"], ["CY", "CYMBAL", "#a37ad0"]];
 const S = { files: [], midi: null, dev: null, packs: null, busy: false };   // files: { name, x } (x at RATE, its silence cut)
 const pads = LANES.map(([voice, label, color]) => ({ voice, label, color, name: "", from: null, db: 0 }));
 
@@ -83,7 +83,7 @@ function drawPads() {
     const el = document.createElement("div"), hit = document.createElement("button"), set = document.createElement("div");
     const pick = document.createElement("select"), name = document.createElement("input"), level = document.createElement("input"), db = document.createElement("span");
     el.className = `pad${p.from ? "" : " empty"}`;
-    el.style.setProperty("--c", p.color);
+    el.style.setProperty("--c", p.color); el.style.setProperty("--e", `var(--e${i})`);
     hit.className = "hit";
     const said = document.createElement("b");
     said.textContent = p.name || p.label;
@@ -183,7 +183,7 @@ async function connect() {
   const d = await findSynth(), list = await d.modules();
   if (!list.some((m) => m.name === "THUMPKIN")) { d.close(); throw new Error("The synth answers, but Thumpkin isn't on it. Add Thumpkin first."); }
   S.dev = d;
-  S.packs = new Set(list.map((m) => m.name).filter((n) => /^THUMPKIT[2-8]?$/.test(n)));
+  S.packs = new Set(list.map((m) => m.name).filter((n) => /^(THUMPKIT|FOMAKIT)[2-8]?$/.test(n)).map((n) => n.replace("FOMAKIT", "THUMPKIT")));   // (kits made for FOMADRUMS, its old name, play too)
   if (first) $("slot").value = "";
   slots();
 }
@@ -219,6 +219,47 @@ $("save").onclick = () => working(async () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   say(`Saved ${a.download} for slot ${k}. Add it on the dock page like any other .dock file.`, "good");
 });
+
+/* ---- songs saved in FOMADRUMS, Thumpkin's name until build 16: a bank is kept by its module's name */
+const OLD = "FOMADRUMS", NEW = "THUMPKIN";
+const oldSay = (text, how = "") => { $("oldsay").textContent = text; $("oldsay").className = how; };
+function saveSongs(entries) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([hbkPack(entries.map((e) => ({ ...e, name: NEW })))], { type: "application/octet-stream" }));
+  a.download = "thumpkin-songs-v0.1.1.hbk";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("move").onclick = async () => {
+  S.busy = true; buttons(); $("move").disabled = true;
+  try {
+    oldSay("Looking for your songs...");
+    if (!S.dev) await connect();
+    const on = await S.dev.banks();
+    if (!on) throw new Error("This fm1-dock is too old to read songs over USB. Update it first.");
+    const from = on.banks.filter((b) => b.name === OLD), songs = [];
+    if (!from.length) throw new Error("No FomaDrums songs found on the synth. FomaDrums has to be on it, with a saved song.");
+    for (const b of from) songs.push({ name: OLD, idx: b.idx, version: 0, data: await S.dev.bankRead(b) });
+    saveSongs(songs);
+    const has = new Set(on.banks.filter((b) => b.name === NEW).map((b) => b.idx)), need = songs.filter((e) => !has.has(e.idx)).length;
+    if (need > on.free) throw new Error(`The synth has no room for both copies of your songs. They are safe in thumpkin-songs-v0.1.1.hbk. Delete ${OLD}'s presets on the dock page, then restore that file there.`);
+    for (const e of songs) {
+      const r = await S.dev.bankWrite(NEW, e.idx, e.data);
+      if (r !== status([0])) throw new Error(`The synth didn't take a song (${r}). They are safe in thumpkin-songs-v0.1.1.hbk: restore it on the dock page.`);
+    }
+    oldSay("Done. Open THUMPKIN on the synth and your songs are there. When you've checked them, you can delete FOMADRUMS on the dock page.", "good");
+  } catch (e) { oldSay(e.message, "bad"); }
+  S.busy = false; $("move").disabled = false; buttons();
+};
+$("hbk").onchange = async (e) => {
+  try {
+    const songs = hbkUnpack(new Uint8Array(await e.target.files[0].arrayBuffer())).filter((b) => b.name === OLD);
+    if (!songs.length) throw new Error("There are no FomaDrums songs in that file.");
+    saveSongs(songs);
+    oldSay("Saved thumpkin-songs-v0.1.1.hbk. On the dock page, open Presets and restore it.", "good");
+  } catch (err) { oldSay(err.message, "bad"); }
+  e.target.value = "";
+};
 
 /* ---- all of it on screen */
 function all() {

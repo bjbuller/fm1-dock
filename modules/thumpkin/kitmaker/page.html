@@ -7,66 +7,69 @@
 <title>Thumpkin Kit Maker</title>
 <style>
 @FONTS@
-/* the BLACK theme's colors (../themes.h), as the synth's screen draws them */
-:root { color-scheme:dark; --bg:#000; --panel:#101418; --off:#202428; --text:#f2f2f2; --dim:#8d8d99; --accent:#ff9a2e; --bad:#ff6b6b; --good:#9be33a; }
+/* the synth's own theme, SAGA (../themes.h) */
+:root { color-scheme:dark; --bg:#080503; --panel:#17110b; --off:#2b2218; --text:#e9d9b2; --dim:#a3906f; --accent:#e9d9b2; --ink:#c0ad85; --bad:#e8796f; --good:#a9c866; }
 * { box-sizing:border-box; min-width:0; }
-body { margin:0; background:var(--bg); color:var(--text); font:16px/24px "Foma Small",ui-monospace,Menlo,Consolas,monospace; }
-header { background:var(--panel); }
+body { margin:0; background:var(--bg); color:var(--text); font:19px/28px "Thumpkin Hand",Georgia,serif; }
+header { background:var(--bg); border-bottom:2px solid var(--off); }
 .wide { max-width:1200px; margin:0 auto; padding:0 16px; }
 header .wide { display:flex; flex-wrap:wrap; align-items:center; gap:0 24px; padding-left:0; }
-h1, h2 { font:32px/32px "Foma Big",ui-monospace,Menlo,Consolas,monospace; margin:0; text-transform:uppercase; color:#000; }
-h1 { background:var(--accent); padding:16px; }
+h1, h2 { font:34px/36px "Thumpkin Hand",Georgia,serif; margin:0; text-transform:uppercase; color:var(--bg); }
+h1 { background:var(--accent); padding:14px 22px; box-shadow:inset 0 0 0 4px var(--accent),inset 0 0 0 6px #a5905f; }
 header a { margin-left:auto; padding:8px 0 8px 16px; text-transform:uppercase; text-decoration:none; }
-#pitch { padding-top:20px; } #pitch p:first-child { font:32px/36px "Foma Big",monospace; text-transform:uppercase; }
+#pitch { padding-top:20px; } #pitch p:first-child { margin-top:0; font:36px/42px "Thumpkin Hand",Georgia,serif; text-transform:uppercase; }
 section { margin-top:32px; }
 section > h2 { padding:8px 16px; }
-#drop { --c:#ff4d4d; } #kit { --c:#ffd21f; } #out { --c:#2ed39a; } #more { --c:#4d8bff; }
+#drop { --c:#cf4a41; } #kit { --c:#dcb640; } #out { --c:#41a788; } #more { --c:#6f8cdb; } #old { --c:#dc843a; }
 h2 span { background:var(--c); margin:-8px 0 -8px -16px; padding:8px 16px; display:inline-block; }
-section > h2 { background:var(--panel); }
+section > h2 { background:none; border-bottom:2px solid var(--off); }
+#pitch { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:0 32px; align-items:end; } #pitch .dwarf { width:260px; aspect-ratio:128/134; background:var(--ink); -webkit-mask:var(--dwarf) 0 0/100% 100%; mask:var(--dwarf) 0 0/100% 100%; }
 .ver, .dim { color:var(--dim); }
 .row { display:flex; flex-wrap:wrap; gap:12px 16px; align-items:center; margin-top:16px; }
 button, select, input[type=text], .file { font:inherit; color:var(--text); background:var(--off); border:0; border-radius:0; padding:10px 16px; min-height:44px; }
 button, .file { cursor:pointer; text-transform:uppercase; }
-button:hover:not(:disabled), .file:hover, button.main { background:var(--accent); color:#000; }
-button:disabled { background:var(--panel); color:#6e6e78; cursor:default; }
-.file { background:var(--accent); color:#000; } .file:hover { background:#fff; }
-:focus-visible { outline:4px solid #fff; outline-offset:0; }
+button:hover:not(:disabled), .file:hover, button.main { background:var(--accent); color:var(--bg); }
+button:disabled { background:var(--panel); color:#7d6d53; cursor:default; }
+.file { background:var(--accent); color:var(--bg); } .file:hover { background:#fff6dd; }
+:focus-visible { outline:4px solid #fff6dd; outline-offset:0; }
 input[type=range] { appearance:none; height:24px; background:linear-gradient(var(--off) 0 0) 0 50%/100% 6px no-repeat; cursor:ew-resize; }
 input[type=range]::-webkit-slider-thumb { appearance:none; width:8px; height:24px; background:var(--c); }
 input[type=range]::-moz-range-thumb { border:0; border-radius:0; width:8px; height:24px; background:var(--c); }
 input[type=checkbox] { accent-color:var(--accent); width:20px; height:20px; margin:0; }
 label { display:inline-flex; gap:12px; align-items:center; }
 .file input { position:absolute; opacity:0; width:1px; height:1px; }
-.file:focus-within { outline:4px solid #fff; }
+.file:focus-within { outline:4px solid #fff6dd; }
 body.over { box-shadow:inset 0 0 0 8px var(--accent); min-height:100vh; }
 #pads { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-top:16px; }
 .pad { background:var(--panel); }
-.pad .hit { background:var(--c); color:#000; width:100%; min-height:96px; padding:8px; display:flex; flex-direction:column; justify-content:space-between; text-align:left; }
-.pad .hit b { font:32px/32px "Foma Big",monospace; align-self:center; padding-bottom:12px; }
-.pad.empty .hit { background:var(--off); color:var(--c); }
-.pad.flash .hit, .pad .hit:hover:not(:disabled) { background:#fff; color:#000; }
+.pad .hit { position:relative; isolation:isolate; background:color-mix(in srgb,var(--c) 12%,var(--bg)); border:2px solid var(--c); color:var(--bg); width:100%; min-height:132px; padding:8px; display:flex; flex-direction:column; justify-content:space-between; text-align:left; }
+.pad .hit::before { content:""; position:absolute; z-index:-1; inset:0; margin:auto; height:120px; aspect-ratio:52/56; background:var(--c); opacity:.4; -webkit-mask:var(--e) 0 0/100% 100%; mask:var(--e) 0 0/100% 100%; }
+.pad .hit { color:var(--text) !important; }
+.pad .hit b { font:34px/36px "Thumpkin Hand",Georgia,serif; align-self:center; padding-bottom:12px; }
+.pad.empty .hit { border-style:dashed; } .pad.empty .hit::before { opacity:.15; }
+.pad.flash .hit, .pad .hit:hover:not(:disabled) { background:var(--c); color:var(--bg) !important; } .pad.flash .hit::before, .pad .hit:hover:not(:disabled)::before { background:var(--bg); }
 .pad .set { padding:12px 8px; display:grid; gap:8px; }
 .pad .set label { display:grid; grid-template-columns:48px minmax(0,1fr) 56px; gap:8px; }
 .pad .set select { width:100%; }
 .pad .set input[type=range] { width:100%; }
 .pad .set input[type=text] { grid-column:2 / 4; width:100%; }
 .names { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:4px; margin:12px 0; }
-small { font-size:16px; } .names span { background:var(--c); color:#000; padding:8px 4px; text-align:center; display:grid; }
+small { font-size:17px; } .names span { background:var(--c); color:var(--bg); padding:8px 4px; text-align:center; display:grid; }
 p { margin:12px 0; } ul { margin:0; padding:0; list-style:none; display:grid; gap:8px; } a { color:var(--accent); } a:hover { color:var(--text); }
 details { margin-top:16px; } summary { cursor:pointer; color:var(--accent); }
 .bad { color:var(--bad); } .good { color:var(--good); }
 progress { display:block; appearance:none; width:100%; height:16px; border:0; background:var(--off); margin-top:16px; }
-progress::-webkit-progress-bar { background:var(--off); } progress::-webkit-progress-value { background:linear-gradient(90deg,#ff4d4d 0 12.5%,#ff8c1a 0 25%,#ffd21f 0 37.5%,#9be33a 0 50%,#2ed39a 0 62.5%,#22c3e6 0 75%,#4d8bff 0 87.5%,#a36bff 0); background-size:min(1168px,100vw - 32px) 100%; } progress::-moz-progress-bar { background:var(--accent); }
-footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-top:64px; } footer i { background:var(--c); }
-.c1{--c:#ff4d4d}.c2{--c:#ff8c1a}.c3{--c:#ffd21f}.c4{--c:#9be33a}.c5{--c:#2ed39a}.c6{--c:#22c3e6}.c7{--c:#4d8bff}.c8{--c:#a36bff}
+progress::-webkit-progress-bar { background:var(--off); } progress::-webkit-progress-value { background:linear-gradient(90deg,#cf4a41 0 12.5%,#dc843a 0 25%,#dcb640 0 37.5%,#8cab48 0 50%,#41a788 0 62.5%,#3f98b6 0 75%,#6f8cdb 0 87.5%,#a37ad0 0); background-size:min(1168px,100vw - 32px) 100%; } progress::-moz-progress-bar { background:var(--accent); }
+footer { margin-top:64px; height:112px; background:var(--ink); -webkit-mask:var(--march) 50% 100%/auto 112px repeat-x; mask:var(--march) 50% 100%/auto 112px repeat-x; opacity:.7; }
+.c1{--c:#cf4a41;--e:var(--e0)}.c2{--c:#dc843a;--e:var(--e1)}.c3{--c:#dcb640;--e:var(--e2)}.c4{--c:#8cab48;--e:var(--e3)}.c5{--c:#41a788;--e:var(--e4)}.c6{--c:#3f98b6;--e:var(--e5)}.c7{--c:#6f8cdb;--e:var(--e6)}.c8{--c:#a37ad0;--e:var(--e7)}
 [hidden] { display:none !important; }
-@media (max-width:800px) { #pads { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .names { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (max-width:800px) { #pitch { grid-template-columns:minmax(0,1fr) 110px; gap:0 12px; } #pitch .dwarf { width:110px; } #pads { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .names { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 </style>
 </head>
 <body>
 <header><div class="wide"><h1>Kit Maker</h1><span class="ver">v@VERSION@</span><a href="https://bjbuller.github.io/thumpkin/">Thumpkin</a></div></header>
 <main class="wide">
-<div id="pitch"><p>Your drums. In Thumpkin.</p><p class="dim">Drop in your samples, hear them on the pads, and send the kit to your synth. It plays every pattern you already have.</p></div>
+<div id="pitch"><div><p>Your drums. In Thumpkin.</p><p class="dim">Drop in your samples, hear them on the pads, and send the kit to your synth. It plays every pattern you already have.</p></div><div class="dwarf" role="img" aria-label="A bearded dwarf at a war drum"></div></div>
 <section id="drop">
   <h2><span>Open your samples</span></h2>
   <div class="row">
@@ -110,6 +113,17 @@ footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-
   <p id="say" role="status"></p>
 </section>
 
+<section id="old">
+  <h2><span>Coming from FomaDrums?</span></h2>
+  <p>Thumpkin is FomaDrums with a new name and a new look. Your kits still work. Your songs need one move:</p>
+  <div class="row">
+    <button id="move">Bring my songs over USB</button>
+    <label class="file">Or change a song file (.hbk)<input id="hbk" type="file" accept=".hbk"></label>
+  </div>
+  <p class="dim">Over USB, keep both FomaDrums and Thumpkin on the synth until it's done. It replaces the songs saved in Thumpkin, leaves the old ones alone, and saves you a copy of the songs as a file first.</p>
+  <p id="oldsay" role="status"></p>
+</section>
+
 <section id="more">
   <h2><span>Find sounds</span></h2>
   <p>Drum samples:</p>
@@ -129,8 +143,9 @@ footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-
   </ul>
   <p class="dim">Free to use in your music doesn't always mean free to pass on: SampleRadar and 99Sounds ask you not to share their files, so keep kits made from them to yourself.</p>
 </section>
+<p class="dim">Thumpkin is built on <a href="https://github.com/konsumer/fomajam">FOMAJAM</a> by David Konsumer (konsumer). This page talks to the synth with <a href="https://github.com/joakimeriksson/fm1-dock">fm1-dock</a>'s code by Joakim Eriksson. Font: MedievalSharp by wmk69.</p>
 </main>
-<footer aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><i class="c5"></i><i class="c6"></i><i class="c7"></i><i class="c8"></i></footer>
+<footer aria-hidden="true"></footer>
 <script type="module">
 @SCRIPT@
 </script>

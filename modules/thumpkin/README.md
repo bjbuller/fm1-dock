@@ -134,7 +134,7 @@ come under other licences, all compatible with that, and their texts are in `LIC
 | --- | --- | --- |
 | FOMAJAM's code (`main.c`, `engine.c`, `drums.c`, `fx.c`, `groove.h`, `themes.h`, `tables.h`, `gains.h`), foma's (`clock.inc`, parts of `platform.c`), Hortator's (`hortator/`) | GPL-3.0-only | `../../LICENSE` |
 | The modelled voices: trommelsynthesizer (`drums.h`, the voice code in `drums.c`), altered | Zlib, Copyright (c) 2026 David Konsumer | `LICENSES/Zlib-poketrack.txt` |
-| The fonts (in `art.h`, and `kitmaker/fonts.css`), made from MedievalSharp | OFL-1.1, Copyright (c) 2011 wmk69 | `LICENSES/OFL-1.1-MedievalSharp.txt` |
+| The fonts (in `art.h`, and `kitmaker/look.css`), made from MedievalSharp | OFL-1.1, Copyright (c) 2011 wmk69 | `LICENSES/OFL-1.1-MedievalSharp.txt` |
 | THUMPKIN's own: `art.py` and its pictures, `platform.c`, `voices.c`, `fm1.h`, `thumpkit.py`, and the changes to the files above | GPL-3.0-only | `../../LICENSE` |
 
 Taken from FOMAJAM at bf21d39 and from Hortator at 44c9ad4. Each changed file says at its top

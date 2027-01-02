@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""THUMPKIN's look, drawn here and written as art.h: the dwarf at his war drum, the emblems behind the drums, the march
+"""THUMPKIN's look, drawn here and written as art.h, and for its web pages as kitmaker/look.css: the dwarf at his war drum, the emblems behind the drums, the march
 under the grid (ink in 16 tones), and its two fonts. The fonts are made from MedievalSharp, Copyright (C) 2011 wmk69,
 OFL-1.1 (LICENSES/OFL-1.1-MedievalSharp.txt; that name is reserved, so they are called Thumpkin Hand).
-  art.py MedievalSharp.ttf [sheet.png]      needs Pillow; the .ttf: github.com/google/fonts, ofl/medievalsharp"""
+  art.py MedievalSharp.ttf      needs Pillow, fonttools and brotli; the .ttf: github.com/google/fonts, ofl/medievalsharp"""
+import base64
+import io
 import math
 import random
 import sys
@@ -212,6 +214,32 @@ def font(path, size, first, last, base, gain):
     return glyphs, data
 
 
+def look(ttf):
+    """the pages' copy: the pictures finer, white with their tones as the alpha (so a page colors them), and the font"""
+    from fontTools.subset import Options, Subsetter
+    from fontTools.ttLib import TTFont
+    css = ["/* THUMPKIN's pictures and font, made by art.py. The font is made from MedievalSharp, Copyright (C) 2011 wmk69, OFL-1.1 */"]
+    f, o = TTFont(ttf), Options()
+    o.flavor = "woff2"
+    sub = Subsetter(o)
+    sub.populate(unicodes=[*range(32, 127), 0xFC])
+    sub.subset(f)
+    for n in f["name"].names:
+        if n.nameID in (1, 3, 4, 6, 16):
+            n.string = "ThumpkinHand" if n.nameID == 6 else "Thumpkin Hand"
+    b = io.BytesIO()
+    f.flavor = "woff2"
+    f.save(b)
+    css.append('@font-face { font-family:"Thumpkin Hand"; src:url(data:font/woff2;base64,' + base64.b64encode(b.getvalue()).decode() + ') format("woff2"); }')
+    css.append(":root {")
+    for name, a, k in [("dwarf", dwarf(), 4), ("march", march(), 4)] + [(f"e{i}", emblem(i), 3) for i in range(8)]:
+        t = a.a.resize((a.w * k, a.h * k), Image.LANCZOS).point(lambda v: v // 16 * 17)
+        im, b = Image.merge("LA", (Image.new("L", t.size, 255), t)), io.BytesIO()
+        im.save(b, "PNG", optimize=True)
+        css.append(f"  --{name}:url(data:image/png;base64,{base64.b64encode(b.getvalue()).decode()});")
+    (Path(__file__).resolve().parent / "kitmaker/look.css").write_text("\n".join(css) + "\n}\n")
+
+
 def main():
     ttf = sys.argv[1]
     o = ["/* SPDX-License-Identifier: GPL-3.0-only */", "/* THUMPKIN's pictures and fonts: made by art.py, which says how. The fonts (TH_S, TH_L) are under OFL-1.1, from",
@@ -232,6 +260,7 @@ def main():
         o.append(c_bytes(name, d))
     o.append("#endif")
     (Path(__file__).resolve().parent / "art.h").write_text("\n".join(o) + "\n")
+    look(ttf)
     print(total, "B")
 
 

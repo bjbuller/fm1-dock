@@ -231,7 +231,7 @@ void line(int x0, int y0, int x1, int y1, uint16_t color)
 uint16_t blend(uint16_t a, uint16_t b, int k)
 {
     int r = a >> 11, g = a >> 5 & 63, l = a & 31;
-    r += ((b >> 11) - r) * k + 8 >> 4, g += ((b >> 5 & 63) - g) * k + 8 >> 4, l += ((b & 31) - l) * k + 8 >> 4;
+    r += (((b >> 11) - r) * k + 8) >> 4, g += (((b >> 5 & 63) - g) * k + 8) >> 4, l += (((b & 31) - l) * k + 8) >> 4;
     return (uint16_t)(r << 11 | g << 5 | l);
 }
 /* a picture of art.h, its tones 1..15 from lo to hi; 0 is clear. Rows from y1 on are left out */
