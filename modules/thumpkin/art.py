@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 """THUMPKIN's look, drawn here and written as art.h, and for its web pages as kitmaker/look.css: the dwarf at his war drum, the emblems behind the drums, the march
-under the grid (ink in 16 tones), and its two fonts. The fonts are made from MedievalSharp, Copyright (C) 2011 wmk69,
+under the grid (ink in 4 tones), and its two fonts. The fonts are made from MedievalSharp, Copyright (C) 2011 wmk69,
 OFL-1.1 (LICENSES/OFL-1.1-MedievalSharp.txt; that name is reserved, so they are called Thumpkin Hand).
   art.py MedievalSharp.ttf      needs Pillow, fonttools and brotli; the .ttf: github.com/google/fonts, ofl/medievalsharp"""
 import base64
@@ -16,7 +16,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 Z = 4   # drawn this much larger, then scaled down
 
 class Art:
-    """tones drawn 4x and scaled down: one 16-tone picture on the synth"""
+    """tones drawn 4x and scaled down: one 4-tone picture on the synth"""
     def __init__(s,w,h): s.w,s.h=w,h; s.a=Image.new('L',(w*Z,h*Z),0); s.d=ImageDraw.Draw(s.a)
     def c(s,x,y,r,t): s.d.ellipse([(x-r)*Z,(y-r)*Z,(x+r)*Z,(y+r)*Z],fill=t)
     def arm(s,x,y,ang,L,k0,k1,w0,w1,side=1,tone=92,suck=True,power=1.0):
@@ -187,19 +187,28 @@ def sink(im):
     return im
 
 
+def four(v):
+    """a tone 0..255 as one of the synth's four"""
+    return int((v >> 4) / 5 + .5)
+
+
+def tones(t):
+    """tones 0..3, four a byte, the first one highest"""
+    t = t + [0] * (-len(t) % 4)
+    return [t[i] << 6 | t[i + 1] << 4 | t[i + 2] << 2 | t[i + 3] for i in range(0, len(t), 4)]
+
+
 def pack(im):
-    """each row: its first pixel that isn't clear, how many follow, and their tones, two a byte"""
+    """each row: its first pixel that isn't clear, how many follow, and their tones"""
     out = []
     for y in range(im.height):
-        r = [im.getpixel((x, y)) >> 4 for x in range(im.width)]
+        r = [four(im.getpixel((x, y))) for x in range(im.width)]
         on = [x for x, v in enumerate(r) if v]
         if not on:
             out += [0, 0]
             continue
         r = r[on[0]:on[-1] + 1]
-        out += [on[0], len(r)]
-        r += [0] * (len(r) & 1)
-        out += [r[i] << 4 | r[i + 1] for i in range(0, len(r), 2)]
+        out += [on[0], len(r)] + tones(r)
     return out
 
 
@@ -214,12 +223,11 @@ def font(path, size, first, last, base, gain):
     for c in range(first, last + 1):
         im = Image.new("L", (48, 48), 0)
         ImageDraw.Draw(im).text((8, base), chr(c), font=f, fill=255, anchor="ls")
-        im = im.point(lambda v: min(255, int(v * gain)) >> 4 << 4)
-        b = im.getbbox() or (8, 0, 8, 0)
-        px = [im.getpixel((x, y)) >> 4 for y in range(b[1], b[3]) for x in range(b[0], b[2])]
-        px += [0] * (len(px) & 1)
+        im = im.point(lambda v: min(255, int(v * gain)))
+        b = im.point(four).getbbox() or (8, 0, 8, 0)
+        px = [four(im.getpixel((x, y))) for y in range(b[1], b[3]) for x in range(b[0], b[2])]
         glyphs.append((len(data), b[0] - 8, b[1], b[2] - b[0], b[3] - b[1], round(f.getlength(chr(c)))))
-        data += [px[i] << 4 | px[i + 1] for i in range(0, len(px), 2)]
+        data += tones(px)
     return glyphs, data
 
 

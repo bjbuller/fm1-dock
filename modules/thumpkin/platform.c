@@ -234,22 +234,23 @@ uint16_t blend(uint16_t a, uint16_t b, int k)
     r += (((b >> 11) - r) * k + 8) >> 4, g += (((b >> 5 & 63) - g) * k + 8) >> 4, l += (((b & 31) - l) * k + 8) >> 4;
     return (uint16_t)(r << 11 | g << 5 | l);
 }
-/* a picture of art.h, its tones 1..15 from lo to hi; 0 is clear. Rows from y1 on are left out */
+static const uint8_t TONE[4] = {0, 5, 11, 16};      /* art.h's tones, of 16 */
+/* a picture of art.h, its tones 1..3 from lo to hi; 0 is clear. Rows from y1 on are left out */
 static void picture(int x, int y, const uint8_t *d, int rows, int y1, uint16_t lo, uint16_t hi)
 {
-    uint16_t tone[16];
-    for (int k = 0; k < 16; k++)
-        tone[k] = fb_swap(blend(lo, hi, k + (k > 7)));
+    uint16_t tone[4];
+    for (int k = 0; k < 4; k++)
+        tone[k] = fb_swap(blend(lo, hi, TONE[k]));
     for (int j = 0; j < rows && y + j < y1; j++) {
         int n = d[1];
         uint16_t *o = fb + (y + j) * SCREEN_W + x + d[0];
         d += 2;
         for (int i = 0; i < n; i++) {
-            int v = i & 1 ? d[i >> 1] & 15 : d[i >> 1] >> 4;
+            int v = d[i >> 2] >> (6 - 2 * (i & 3)) & 3;
             if (v)
                 o[i] = tone[v];
         }
-        d += (n + 1) >> 1;
+        d += (n + 3) >> 2;
     }
     midi_pump();
 }
@@ -286,10 +287,10 @@ int text(int x, int y, const char *s, uint16_t color, int font)
         int i = 0;
         for (int gy = 0; gy < g->h; gy++)
             for (int gx = 0; gx < g->w; gx++, i++) {
-                int v = i & 1 ? d[i >> 1] & 15 : d[i >> 1] >> 4, px = x + g->x + gx, py = y + g->y + gy;
+                int v = d[i >> 2] >> (6 - 2 * (i & 3)) & 3, px = x + g->x + gx, py = y + g->y + gy;
                 if (v && (unsigned)px < SCREEN_W && (unsigned)py < SCREEN_H) {
                     uint16_t *o = &fb[py * SCREEN_W + px];
-                    *o = fb_swap(v == 15 ? color : blend(fb_swap(*o), color, v + (v > 7)));
+                    *o = fb_swap(v == 3 ? color : blend(fb_swap(*o), color, TONE[v]));
                 }
             }
         x += g->adv;
