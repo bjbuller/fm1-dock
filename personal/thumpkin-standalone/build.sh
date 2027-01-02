@@ -15,3 +15,4 @@ mv build/fm1-dock.fwsc "build/thumpkin-fm1-v$VER.fwsc"
 ls -l build/*.fwsc
 # in the job's log too, for a session that cannot fetch the artifact
 for f in build/thumpkin-*.fwsc; do echo "PKG-B64-BEGIN $(basename "$f")"; base64 -w 0 "$f"; echo; echo "PKG-B64-END"; done
+# v0.1.4: module 19, the patched sleeve
