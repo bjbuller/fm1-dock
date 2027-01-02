@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 
 
 def main():
