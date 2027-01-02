@@ -4,7 +4,7 @@
 # first (tools/build.py --first), so what the dock does over USB (kits, songs in a file, updates) works as before.
 # build/thumpkin-MODEL-v$VER.fwsc. The FM-1's last: the boards share the build's intermediate files.
 set -e
-VER=0.1.1
+VER=0.1.2
 for m in pro elite; do
     ./build.sh --board smk37 --model "$m" --modules thumpkin --first --only
 done
