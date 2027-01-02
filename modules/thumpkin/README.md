@@ -1,8 +1,16 @@
-# FOMADRUMS
+# THUMPKIN
 
-A drum machine module for fm1-dock (FM-1 and SMK-37): FOMAJAM's sequencer and drum machines, with Hortator's
+A drum machine module for fm1-dock (FM-1 and SMK-37), built on David Konsumer's
+[FOMAJAM](https://github.com/konsumer/fomajam): FOMAJAM's sequencer and drum machines, with Hortator's
 E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you add and remove one at a time.
 
+It was called FOMADRUMS until build 16. Kits made for that (FOMAKIT .. FOMAKIT8) still work. Songs are kept by the
+module's name, so they stay with the old one: the Kit Maker page has a button that brings them over, with both modules on
+the synth, or from a file the dock's page made.
+
+* **Look:** THUMPKIN's own (THEME SAGA): a dwarf at his war drum on SONG, an emblem behind each drum on KIT, a company on
+  the march under PATTERN's grid, in ink on black. FOMAJAM's other themes are still there, and color all of it. The
+  pictures and the fonts are made by `art.py`.
 * **Tracks:** 8, each one machine and voice: modelled 808, 909, SDS, CR-78 (FOMAJAM), EFM (Hortator's measured FM
   voices), and the sampled kits installed (below). Velocity plays through.
 * **Patterns:** 16 of 16 steps, each with its own velocity (1-127: darker is softer, a white cap from 112), ratchets
@@ -32,17 +40,17 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
   turning back brings back what there was. (MORE's VOICE is only what new steps get.) The button again: PLAY and MORE.
 * **Tabs:** a page's own button pressed again is its next tab (SOUND, FX, GLOBAL), as HOME goes through SCOPE, MIX and
   MIDI IN. SEL, or the SMK-37's KNOB BANK, does it too, and turns PATTERN's three pages of knobs.
-* **Playing along with others** (GLOBAL, the MIDI tab): SYNC is AUTO, so FOMADRUMS follows. When another machine sends
+* **Playing along with others** (GLOBAL, the MIDI tab): SYNC is AUTO, so THUMPKIN follows. When another machine sends
   MIDI clock it takes that tempo, changes along with it, and starts and stops with it, also when it was playing by itself.
   With no clock it plays at its own tempo; when the clock it plays to is gone for a second (a cable out) it stops. It
-  comes over USB, the MIDI jack or Bluetooth (the BLUETOOTH add-on). AUTO sends no clock. To have FOMADRUMS lead: SYNC INT
+  comes over USB, the MIDI jack or Bluetooth (the BLUETOOTH add-on). AUTO sends no clock. To have THUMPKIN lead: SYNC INT
   and SETUP's CLOCK ON. EXT plays only with a clock.
 * **Two songs:** on SONG, SEL (the SMK-37's KNOB BANK too) goes to the other song: its own patterns, sounds, kits,
   effects, tempo and parts. Playing, it comes when the pattern playing ends, from its top, and SEL again before that
   calls it off. THEME and the MIDI settings stay as they are. Both are kept while the dock is on; SAVE writes the one in
   use, and the other if it was changed too, and the one saved last opens at power-on. Each takes two of the dock's nine
   banks, which all the synths share: DOCK IS FULL when there are none left for it.
-* **Songs in a file:** the dock's page (Presets) and `tools/dock.py bank-get FOMADRUMS -o songs.hbk` / `bank-put` put
+* **Songs in a file:** the dock's page (Presets) and `tools/dock.py bank-get THUMPKIN -o songs.hbk` / `bank-put` put
   what is saved, both songs together, in a file and back. A file put back takes the place of both.
 * **Song** (SEQ again on PATTERN): up to 64 parts, each a pattern and how many times it plays: 1 to 99, or HOLD, until
   the player goes on. PLAY there plays the song from the part chosen; at its END it starts over or stops. The knobs are
@@ -71,14 +79,14 @@ E-FM voices, per-step probability, TUNE and DECAY locks, and sampled kits you ad
 ## Kits
 
 Each sampled kit is a data pack of its own, added to the dock and deleted from it like a synth. There are eight slots,
-which are the packs' names: `FOMAKIT`, `FOMAKIT2` .. `FOMAKIT8`. The MACHINE knob shows the kits
+which are the packs' names: `THUMPKIT`, `THUMPKIT2` .. `THUMPKIT8`. The MACHINE knob shows the kits
 that are there. A saved track keeps its slot, so adding or deleting one kit never moves another's. While its pack is
 away, a track on a drum kit plays the 909 and a track on a break is silent; both are back when the pack is.
 
-    fomakit.py KIT.txt kit.bin                          # one kit, from .wav files (its own help says how)
-    tools/hbmod.py --pack FOMAKIT3 kit.bin              # build/modules/fomakit3.dock
+    thumpkit.py KIT.txt kit.bin                          # one kit, from .wav files (its own help says how)
+    tools/hbmod.py --pack THUMPKIT3 kit.bin              # build/modules/thumpkit3.dock
 
-Or in the browser, with no tools: `kitmaker/build.py` makes one page (`build/fomadrums-kit-maker-vN.html`; Chrome or Edge,
+Or in the browser, with no tools: `kitmaker/build.py` makes one page (`build/thumpkin-kit-maker-vN.html`; Chrome or Edge,
 opened as a file or from a site) that turns a **.zip** of samples, or loose ones, into a kit, and sends it over USB or
 saves its `.dock`. The .zip's name is the kit's (the first 7 letters or numbers), and each file's name starts with its
 drum, then, if you like, what the screen calls it (6): `bd.wav` `sd.wav` `ch-shaker.wav` `oh.wav` `cp.wav` `lt.wav`
@@ -95,38 +103,39 @@ On an SMK-37 **<** and **>** put a whole kit on all eight tracks, the steps stay
 there was before is among them (KIT MIXED). On an FM-1 **LFO** is >. With a pad held they change that pad's track alone, and play it.
 (On PATTERN the pads are steps until REC: there, or on an FM-1, MACHINE is the track's own knob, on SOUND's MORE too.)
 
-No kit comes with it, and no recording of a famous break: they aren't free to pass on. `tests/fomadrums_check.py` runs the module on a computer.
+No kit comes with it, and no recording of a famous break: they aren't free to pass on. `tests/thumpkin_check.py` runs the module on a computer.
 
 ## Credits
 
-FOMADRUMS is mostly other people's work, put together for fm1-dock. Thank you to all of them. GLOBAL's last tab,
+THUMPKIN is mostly other people's work, put together for fm1-dock. Thank you to all of them. GLOBAL's last tab,
 ABOUT, shows these names on the instrument too.
 
 * **David Konsumer ([konsumer](https://github.com/konsumer))**, for [FOMAJAM](https://github.com/konsumer/fomajam)
-  and [foma](https://github.com/konsumer/foma). FOMADRUMS is FOMAJAM with its synths cut away: the sequencer, the
+  and [foma](https://github.com/konsumer/foma). THUMPKIN is FOMAJAM with its synths cut away: the sequencer, the
   ratchets and accents, the modelled 808, 909, SDS and CR-78 (his trommelsynthesizer, from
-  [poketrack](https://github.com/konsumer/poketrack)), the effects, the themes, the screens and the SMK-37 layout
-  are his. So are the drawing and clock code in `platform.c` and `clock.inc`, from foma.
+  [poketrack](https://github.com/konsumer/poketrack)), the effects, the themes, the screens' layout and the SMK-37's
+  are his; THUMPKIN only draws them in its own way. So are the drawing and clock code in `platform.c` and `clock.inc`, from foma.
 * **DEADACTIVE ([DeadActive](https://github.com/DeadActive))**, for [Hortator](https://github.com/DeadActive/hortator),
-  whose E-FM drum voices, measured knob by knob, are the EFM machine (`hortator/`, `voices.c`). Hortator's workflow (probability, locks) is where FOMADRUMS's step
+  whose E-FM drum voices, measured knob by knob, are the EFM machine (`hortator/`, `voices.c`). Hortator's workflow (probability, locks) is where THUMPKIN's step
   features come from.
 * **Leo Kuroshita ([kurogedelic](https://github.com/kurogedelic)), Hügelton Instruments**, for
   [Felucca](https://github.com/hugelton/Felucca), which Hortator and FOMAJAM's platform both grew from, and whose
   DSP building blocks (`hortator/dsp.c`) are here.
-* **Dimitar Zhekov**, for the Terminus font the screen is drawn in (OFL-1.1).
+* **wmk69**, for [MedievalSharp](https://github.com/google/fonts/tree/main/ofl/medievalsharp), which the screen's two fonts
+  are made from (OFL-1.1).
 * **Joakim Eriksson**, for [fm1-dock](https://github.com/joakimeriksson/fm1-dock), which loads it.
 
 ## Licences
 
-FOMADRUMS as a whole is **GPL-3.0-only** (the repository's `LICENSE`), as FOMAJAM and Hortator are. Parts of it
+THUMPKIN as a whole is **GPL-3.0-only** (the repository's `LICENSE`), as FOMAJAM and Hortator are. Parts of it
 come under other licences, all compatible with that, and their texts are in `LICENSES/`:
 
 | What | Licence | Text |
 | --- | --- | --- |
 | FOMAJAM's code (`main.c`, `engine.c`, `drums.c`, `fx.c`, `groove.h`, `themes.h`, `tables.h`, `gains.h`), foma's (`clock.inc`, parts of `platform.c`), Hortator's (`hortator/`) | GPL-3.0-only | `../../LICENSE` |
 | The modelled voices: trommelsynthesizer (`drums.h`, the voice code in `drums.c`), altered | Zlib, Copyright (c) 2026 David Konsumer | `LICENSES/Zlib-poketrack.txt` |
-| The Terminus font (`font1.h`, repacked from FOMAJAM's `felucca_font.h`) | OFL-1.1, Copyright (C) 2020 Dimitar Toshkov Zhekov | `LICENSES/OFL-1.1-Terminus.txt` |
-| FOMADRUMS's own: `platform.c`, `voices.c`, `fm1.h`, `fomakit.py`, and the changes to the files above | GPL-3.0-only | `../../LICENSE` |
+| The fonts (in `art.h`, and `kitmaker/fonts.css`), made from MedievalSharp | OFL-1.1, Copyright (c) 2011 wmk69 | `LICENSES/OFL-1.1-MedievalSharp.txt` |
+| THUMPKIN's own: `art.py` and its pictures, `platform.c`, `voices.c`, `fm1.h`, `thumpkit.py`, and the changes to the files above | GPL-3.0-only | `../../LICENSE` |
 
 Taken from FOMAJAM at bf21d39 and from Hortator at 44c9ad4. Each changed file says at its top
 what it came from and what changed (the synths, ROM machines, MIDI tracks, Big Screen and Bluetooth taken out;

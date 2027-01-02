@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The modelled voices (drums.h, its tables): trommelsynthesizer from konsumer/poketrack, zlib licence, Copyright (c) 2026
  * David Konsumer (LICENSES/Zlib-poketrack.txt). This is an altered version, as its licence asks to say: FOMAJAM's port,
- * changed for FOMADRUMS. */
-/* FOMADRUMS's drum machines (FOMAJAM's drums.c: its ROM machines, SMP and the synths taken out). Each track plays one
+ * changed for THUMPKIN. */
+/* THUMPKIN's drum machines (FOMAJAM's drums.c: its ROM machines, SMP and the synths taken out). Each track plays one
  * machine, and each step plays one of its voices.
  *
  *   modeled   808, 909, SDS, CR78: voices built from a few voice types (tools/drums.py, from trommelsynthesizer)
  *   EFM       the measured E-FM voices, from Hortator (voices.c): a voice each slot
- *   kits      a data pack each, FOMAKIT, FOMAKIT2 .. FOMAKIT8 (fomakit.py): named machines made from .wav files, as
+ *   kits      a data pack each, THUMPKIT, THUMPKIT2 .. THUMPKIT8 (thumpkit.py): named machines made from .wav files, as
  *             FOMAJAM's store kits are. The pack's name is its slot, which a saved track keeps. A drum kit has the 22 voices (bd.wav, sd.wav, ...: the others as the
  *             neighbours stand in for them); else one voice a key (a break's slices), and a hit cuts
  *             the one before it (two struck together both sound). An empty slot is skipped by the MACHINE knob; a track saved on one keeps it, and
@@ -42,7 +42,8 @@ typedef struct {
 #define M_ROM (M_HX + HX_KITS)        /* the pack's kits from here: recordings */
 #define M_USER M_ROM
 #define IS_USER(m) ((m) >= M_USER && (m) < M_USER + USER_KITS)
-static const char *const PACK[USER_KITS] = {"FOMAKIT", "FOMAKIT2", "FOMAKIT3", "FOMAKIT4", "FOMAKIT5", "FOMAKIT6", "FOMAKIT7", "FOMAKIT8"};
+static const char *const OLD_PACK[USER_KITS] = {"FOMAKIT", "FOMAKIT2", "FOMAKIT3", "FOMAKIT4", "FOMAKIT5", "FOMAKIT6", "FOMAKIT7", "FOMAKIT8"};
+static const char *const PACK[USER_KITS] = {"THUMPKIT", "THUMPKIT2", "THUMPKIT3", "THUMPKIT4", "THUMPKIT5", "THUMPKIT6", "THUMPKIT7", "THUMPKIT8"};
 #define TOGETHER 1323u                /* two slices within 30 ms are struck together: both sound */
 #define TAIL_SHIFT 7                  /* a cut sound's slide to 0: ~3 ms */
 
@@ -73,7 +74,7 @@ static void uname(char *o, const uint8_t *p, int max) {
   o[k] = 0;
 }
 
-/* a pack's bank into slot u: its first kit. 0 if it isn't one fomakit.py writes */
+/* a pack's bank into slot u: its first kit. 0 if it isn't one thumpkit.py writes */
 static int store_kit(ukit_t *u, const uint8_t *b, uint32_t n) {
   if (!b || n < 8 || b[0] != 'F' || b[1] != 'J' || b[2] != 'B' || b[3] != '1' || !b[4]) {
     return 0;
@@ -114,6 +115,9 @@ void drums_store(void) {
     ukit[k].count = 0;
     keyed[k] = 0;
     const uint8_t *b = pack_data(PACK[k], &n);
+    if (!b) { /* a kit made for FOMADRUMS, THUMPKIN's name until its build 16 */
+      b = pack_data(OLD_PACK[k], &n);
+    }
     store_kit(&ukit[k], b, n);
   }
 }

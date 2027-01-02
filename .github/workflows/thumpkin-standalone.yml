@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# THUMPKIN as a firmware of its own for the three devices (personal/thumpkin-standalone), built by zvenson/fm1-build.
+name: thumpkin-standalone
+on:
+  push:
+    paths: ["personal/thumpkin-standalone/**", ".github/workflows/thumpkin-standalone.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: sh personal/thumpkin-standalone/build.sh
+      packages: build/thumpkin-*.fwsc

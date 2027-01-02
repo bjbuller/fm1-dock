@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FOMADRUMS: a drum machine (FOMAJAM's groovebox, konsumer/fomajam, cut to its drums for fm1-dock). It has 8 tracks;
+/* THUMPKIN: a drum machine (FOMAJAM's groovebox, konsumer/fomajam, cut to its drums for fm1-dock). It has 8 tracks;
  * each plays its own drum machine (808, 909, SDS, CR78, EFM, the pack's kits) with a voice per step. There are
  * 16 patterns of 16 steps; a step has a velocity, a second sound, a ratchet, a chance (PROB) and its own TUNE and DECAY
  * (locks).
@@ -31,6 +31,7 @@
 
 /* ---- the layout, the same on every page */
 #define HEAD_H 24
+#define HEAD_T 20 /* its text's part: a knotwork border is under it */
 #define BODY_Y 26
 #define BODY_H 156
 #define KNOB_Y 184
@@ -639,6 +640,7 @@ static void text_center(int x, int w, int y, const char *s, uint16_t color, int 
   text(x + (w - text_width(s, font)) / 2, y, s, color, font);
 }
 
+static uint16_t ink(void) { return blend(th->dim, th->text, 9); } /* what the pictures are drawn in */
 static uint16_t tcolor(int t) { return (song.mute >> t & 1) ? th->dim : th->track[t]; }
 
 /* the drum kit all eight tracks are on, or -1: they are mixed */
@@ -728,27 +730,28 @@ static void draw_transport(void) {
   char s[12];
   int want = playing && song_on ? song_want : 0;
   int next = picking >= 0 ? picking : want && want != SONG_NEXT ? want - 1 : playing && song_on ? shown() : song.pattern, queued = next != shown();
-  rect(166, 0, 74, HEAD_H, th->panel);
+  rect(166, 0, 74, HEAD_T, th->bg);
   s[0] = 'P';
   format_int(s + 1, (queued ? next : shown()) + 1);
-  text(168, 4, s, queued ? th->accent : th->dim, FONT_SMALL);
+  text(170, 3, s, queued ? th->accent : th->dim, FONT_SMALL);
   tempo_text(s);
-  text(218 - text_width(s, FONT_SMALL), 4, s, clock_following() ? th->accent : th->text, FONT_SMALL);
+  text(218 - text_width(s, FONT_SMALL), 3, s, clock_following() ? th->accent : th->text, FONT_SMALL);
   int red = rec || song_rec;
   uint16_t c = red ? RGB(255, 60, 60) : th->text;
   if (playing) {
     for (int i = 0; i < 6; i++) {
-      rect(224 + i, 6 + i, 1, 13 - 2 * i, c);
-      rect(224 + i, 6 + i, 1, 1, c);
+      rect(224 + i, 5 + i, 1, 13 - 2 * i, c);
     }
   } else {
-    rect(224, 7, 10, 10, red ? c : th->dim);
+    rect(224, 6, 10, 10, red ? c : th->dim);
   }
 }
 
+static int head_w(void) { return text_width(PAGE_NAME[page], FONT_SMALL) + 14; }
+
 static void draw_track_chip(void) {
-  int x = text_width(PAGE_NAME[page], FONT_SMALL) + 16;
-  rect(x, 0, 166 - x, HEAD_H, th->panel);
+  int x = head_w() + 4;
+  rect(x, 0, 166 - x, HEAD_T, th->bg);
   if (toast_until) { /* cut to the room there is */
     char s[16];
     int n = 0;
@@ -759,24 +762,35 @@ static void draw_track_chip(void) {
     while (n > 0 && text_width(s, FONT_SMALL) > 164 - x) {
       s[--n] = 0;
     }
-    text(x + 2, 4, s, th->accent, FONT_SMALL);
+    text(x + 2, 3, s, th->accent, FONT_SMALL);
     return;
   }
   char s[16];
   track_title(track, s, 0);
-  if (text_width(s, FONT_SMALL) + 10 > 164 - x) { /* too long for the room: the machine's label */
+  if (text_width(s, FONT_SMALL) + 2 > 164 - x) { /* too long for the room: the machine's label */
     track_title(track, s, 1);
   }
-  int w = text_width(s, FONT_SMALL) + 10;
-  rect(x, 3, w, 18, th->track[track]);
-  text(x + 5, 4, s, th->bg, FONT_SMALL);
+  text(x + 2, 3, s, tcolor(track), FONT_SMALL);
+}
+
+/* a sign of parchment, a line inside its edge */
+static void sign(int x, int y, int w, int h, uint16_t c) {
+  rect(x, y, w, h, c);
+  int in = w < 60 ? 1 : 2;
+  frame(x + in, y + in, w - 2 * in, h - 2 * in, blend(c, th->bg, 6));
 }
 
 static void draw_header(void) {
-  int w = text_width(PAGE_NAME[page], FONT_SMALL) + 12;
-  rect(0, 0, w, HEAD_H, th->accent);
-  text(6, 4, PAGE_NAME[page], th->bg, FONT_SMALL);
-  rect(w, 0, 4, HEAD_H, th->panel);
+  static const int8_t KNOT[12] = {0, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1, 0}; /* two cords, one over the other */
+  int w = head_w();
+  rect(0, 0, SCREEN_W, HEAD_H, th->bg);
+  for (int i = 0; i < SCREEN_W; i++) {
+    int k = KNOT[i % 12];
+    pixel(i, 22 - k, blend(th->bg, th->dim, 7));
+    pixel(i, 22 + k, blend(th->bg, ink(), 12));
+  }
+  sign(0, 0, w, HEAD_T, th->accent);
+  text(7, 3, PAGE_NAME[page], th->bg, FONT_SMALL);
   draw_track_chip();
   draw_transport();
 }
@@ -800,18 +814,21 @@ static void draw_knob(int k) {
   if (id == P_NONE) {
     return;
   }
-  rect(x, KNOB_Y, 59, 2, c);
-  text_center(x, 59, KNOB_Y + 4, pname(id), c, FONT_SMALL);
+  rect(x, KNOB_Y, 59, 1, c);
+  for (int i = 0; i < 3; i++) { /* a point hangs from it */
+    rect(x + 27 + i, KNOB_Y + 1 + i, 5 - 2 * i, 1, c);
+  }
+  text_center(x, 59, KNOB_Y + 3, pname(id), blend(th->text, th->bg, 4), FONT_SMALL);
   pformat(id, v, s);
   if (len(s) <= 3) {
-    text_center(x, 59, KNOB_Y + 18, s, th->text, FONT_BIG);
+    text_center(x, 59, KNOB_Y + 15, s, th->text, FONT_BIG);
   } else {
-    text_center(x, 59, KNOB_Y + 27, s, th->text, FONT_SMALL);
+    text_center(x, 59, KNOB_Y + 24, s, th->text, FONT_SMALL);
   }
   int lo = plo(id), hi = phi(id), fill = v < lo ? 0 : hi > lo ? (v - lo) * 51 / (hi - lo)
                                                               : 51;
-  rect(x + 4, KNOB_Y + 50, fill, 3, c);
-  rect(x + 4 + fill, KNOB_Y + 50, 51 - fill, 3, th->off);
+  rect(x + 4, KNOB_Y + 50, fill, 2, c);
+  rect(x + 4 + fill, KNOB_Y + 50, 51 - fill, 2, th->beat);
 }
 
 /* ---- PATTERN: 9 rows of 16 steps */
@@ -822,7 +839,7 @@ static void draw_knob(int k) {
 static uint32_t flash_until[TRACKS];
 
 static void draw_label(int t) {
-  int y = page == PG_MIX ? 28 : GRID_Y + t * ROW_H, x = page == PG_MIX ? 3 + t * 26 : 0, w = page == PG_MIX ? 22 : 27;
+  int y = page == PG_MIX ? 28 : GRID_Y + t * ROW_H, x = page == PG_MIX ? 5 + t * 29 : 0, w = 27;
   int lit = t == track || flash_until[t];
   rect(x, y, w, 15, lit ? tcolor(t) : th->bg);
   text_center(x, w, y, track_short(t), lit ? th->bg : tcolor(t), FONT_SMALL);
@@ -846,6 +863,15 @@ static uint16_t dimmed(uint16_t c, int vel) { /* a step's color, darker the soft
   return (uint16_t)(((c >> 11) * k >> 4) << 11 | ((c >> 5 & 63) * k >> 4) << 5 | ((c & 31) * k >> 4));
 }
 
+static int playhead_drawn = -1;
+
+static void stud(int x, int y, int r, uint16_t c) { /* a diamond */
+  for (int i = -r; i <= r; i++) {
+    int w = r - (i < 0 ? -i : i);
+    rect(x - w, y + i, 2 * w + 1, 1, c);
+  }
+}
+
 static void draw_cell(int t, int s) {
   int x = CELL_X + s * CELL_W, y = GRID_Y + t * ROW_H;
   pattern_t *p = pat();
@@ -854,9 +880,20 @@ static void draw_cell(int t, int s) {
     return;
   }
   int f = p->flag[t][s], on = f & STEP_ON, vel = step_vel(shown(), t, s), acc = vel >= 112, two = step_two(shown(), t, s);
+  int now = s == playhead_drawn, r = RATCHET[(f & STEP_RAT) >> RAT_SHIFT], pr = p->prob[t][s] % PROBS;
   uint16_t c = !on ? ((s & 3) ? th->off : th->beat) : dimmed(voice_color(t, p->val[t][s]), vel);
+  if (now) { /* the playhead: its column lit */
+    c = blend(c, th->text, on ? 7 : 3);
+  }
   rect(x, y, CELL_W - 2, 15, c);
   rect(x + CELL_W - 2, y, 2, 15, th->bg);
+  if (!on) { /* a stud */
+    stud(x + 5, y + 7, 2, blend(c, th->dim, (s & 3) && !now ? 4 : 7));
+  } else if (two < 0 && r <= 1 && !pr) { /* a plain hit: a shield with a boss */
+    frame(x + 1, y + 1, CELL_W - 4, 13, blend(c, th->bg, 5));
+    stud(x + 5, y + 7, 3, blend(c, th->bg, 10));
+    stud(x + 5, y + 7, 1, c);
+  }
   if (on && acc) { /* struck hard: a white cap */
     rect(x, y, CELL_W - 2, 3, th->text);
   }
@@ -864,7 +901,6 @@ static void draw_cell(int t, int s) {
     rect(x, y + 8, CELL_W - 2, 1, th->bg);
     rect(x, y + 9, CELL_W - 2, 6, dimmed(voice_color(t, two), step_vel2(shown(), t, s)));
   }
-  int pr = p->prob[t][s] % PROBS;
   if (on && pr) { /* PROB: the cell lit as far up as its chance, the rest of it dim */
     int h = 15 - (15 * PROB_PCT[pr] + 50) / 100;
     rect(x, y + (acc ? 3 : 0), CELL_W - 2, h - (acc ? 3 : 0) > 0 ? h - (acc ? 3 : 0) : 0, th->off);
@@ -872,7 +908,6 @@ static void draw_cell(int t, int s) {
   if (on && (p->ltune[t][s] || p->ldecay[t][s])) { /* a lock: a dot in the corner */
     rect(x + CELL_W - 5, y + 11, 3, 3, th->text);
   }
-  int r = RATCHET[(f & STEP_RAT) >> RAT_SHIFT];
   if (on && r > 1) { /* a ratchet: the cell cut in its hits (up to 4), x6 and x8 underlined too */
     int segs = r > 4 ? 4 : r;
     for (int k = 1; k < segs; k++) {
@@ -887,15 +922,16 @@ static void draw_cell(int t, int s) {
   }
 }
 
-static int playhead_drawn = -1;
-
 static void draw_playhead(int s) {
-  if (playhead_drawn >= 0) {
-    rect(CELL_X + playhead_drawn * CELL_W, 174, CELL_W - 2, 4, th->bg);
-  }
+  int was = playhead_drawn;
   playhead_drawn = s;
-  if (s >= 0) {
-    rect(CELL_X + s * CELL_W, 174, CELL_W - 2, 4, th->accent);
+  for (int t = 0; t < TRACKS; t++) {
+    if (was >= 0) {
+      draw_cell(t, was);
+    }
+    if (s >= 0) {
+      draw_cell(t, s);
+    }
   }
 }
 
@@ -910,7 +946,11 @@ static void draw_row(int t) {
 static void draw_tabs(void) { /* a page's pages of knobs, as tabs: SEL moves on */
   int n = subpages(), w = 232 / n;
   for (int i = 0; i < n; i++) {
-    rect(4 + i * w, 160, w - 4, 20, i == sub ? th->accent : th->panel);
+    if (i == sub) {
+      sign(4 + i * w, 160, w - 4, 20, th->accent);
+    } else {
+      rect(4 + i * w, 160, w - 4, 20, th->panel);
+    }
     text_center(4 + i * w, w - 4, 162, subpage_name(i), i == sub ? th->bg : th->dim, FONT_SMALL);
   }
 }
@@ -921,18 +961,35 @@ static void draw_tile(int t) {
   int x = 1 + (t & 3) * 60, y = 28 + (t >> 2) * 66, m = machine_of(t);
   const char *v = voice_name(m, song.track[t].voice);
   char s[16];
-  rect(x, y, 58, 62, t == track ? th->text : th->bg);
-  rect(x + 3, y + 3, 52, 56, flash_until[t] ? th->text : tcolor(t));
+  /* by the drum: 0 a war drum, 1 a snare, 2 a shield, 3 two of them, 4 hammer and anvil, 5 a barrel, 6 axes, 7 a bell */
+  static const uint8_t EMBLEM[22] = {0, 0, 1, 1, 6, 4, 5, 5, 5, 2, 3, 7, 7, 7, 7, 2, 5, 5, 5, 5, 2, 6};
+  uint16_t c = tcolor(t), dark = th->bg;
+  int hit = flash_until[t] != 0, on = t == track;
+  uint16_t face = hit ? th->text : on ? c : blend(dark, c, 2), edge = hit || on ? th->text : c;
+  rect(x, y, 58, 62, on ? th->text : dark);
+  rect(x + 2, y + 2, 54, 58, dark);
+  rect(x + 3, y + 3, 52, 56, face);
+  emblem(x + 3, y + 3, EMBLEM[song.track[t].voice % 22], hit || on ? blend(face, dark, 5) : blend(dark, c, 1), hit ? blend(face, c, 8) : on ? blend(c, th->text, 5) : c);
+  frame(x + 3, y + 3, 52, 56, edge);
+  for (int k = 0; k < 4; k++) {
+    stud(x + (k & 1 ? 54 : 3), y + (k & 2 ? 58 : 3), 2, edge);
+  }
+  uint16_t small = hit || on ? dark : blend(c, th->text, 4);
   format_int(s, t + 1);
-  text(x + 6, y + 5, s, th->bg, FONT_SMALL);
+  text(x + 8, y + 5, s, small, FONT_SMALL);
   const char *name = text_width(machine_name(m), FONT_SMALL) > 32 ? machine_label(m) : machine_name(m);
-  text(x + 52 - text_width(name, FONT_SMALL), y + 5, name, th->bg, FONT_SMALL);
-  int big = text_width(v, FONT_BIG) <= 50;
+  text(x + 51 - text_width(name, FONT_SMALL), y + 5, name, small, FONT_SMALL);
+  int big = text_width(v, FONT_BIG) <= 51;
   int i = append(s, 0, v);
-  while (!big && text_width(s, FONT_SMALL) > 52) {
+  while (!big && text_width(s, FONT_SMALL) > 50) {
     s[--i] = 0;
   }
-  text_center(x, 58, y + (big ? 24 : 33), s, th->bg, big ? FONT_BIG : FONT_SMALL);
+  int at = y + (big ? 21 : 32), font = big ? FONT_BIG : FONT_SMALL;
+  if (!hit && !on) { /* its shadow */
+    text_center(x - 1, 58, at + 1, s, face, font);
+    text_center(x + 1, 58, at + 1, s, face, font);
+  }
+  text_center(x, 58, at, s, hit || on ? dark : th->text, font);
 }
 
 static void draw_sound(void) {
@@ -957,13 +1014,13 @@ static void draw_sound(void) {
 
 /* ---- MIX: a strip per track */
 static void draw_strip(int t) {
-  int x = 3 + t * 26, h = song.track[t].level * 116 / 127;
+  int x = 5 + t * 29, h = song.track[t].level * 116 / 127;
   draw_label(t);
-  rect(x, 48, 22, 116 - h, th->off);
-  rect(x, 48 + 116 - h, 22, h, tcolor(t));
-  rect(x, 166, 22, 15, th->bg);
+  rect(x, 48, 27, 116 - h, th->off);
+  rect(x, 48 + 116 - h, 27, h, tcolor(t));
+  rect(x, 166, 27, 15, th->bg);
   if (song.mute >> t & 1) {
-    text_center(x, 22, 166, "M", th->text, FONT_SMALL);
+    text_center(x, 27, 166, "M", th->text, FONT_SMALL);
   }
 }
 
@@ -998,12 +1055,12 @@ static void draw_fx(void) {
     rect(8, 94 - h, 10, h, th->text);
     h = h * 3 / 4;
     for (int s = song.dtime; s < STEPS && h > 1; s += song.dtime) {
-      rect(8 + s * 14, 94 - h, 10, h, th->accent);
+      rect(8 + s * 14, 94 - h, 10, h, ink());
       h = h * song.dfdbk * 230 >> 15;
     }
     text(8, 104, "REVERB", th->dim, FONT_SMALL);
     int len = 40 + song.rsize * 180 / 127, dk = 256 - (12000 / len); /* how long it rings; DAMP darkens it */
-    uint16_t c = song.rdamp > 80 ? th->dim : th->accent;
+    uint16_t c = song.rdamp > 80 ? th->dim : ink();
     for (int x = 0, a = 30 << 8; x < 224 && a > 255; x += 3, a = a * dk >> 8) {
       rect(8 + x, 152 - (a >> 8), 2, a >> 8, c);
     }
@@ -1012,7 +1069,7 @@ static void draw_fx(void) {
     int per = 200 - song.crate * 180 / 127, amp = 2 + song.cdepth * 18 / 127;
     for (int x = 0; x < 224; x++) {
       int p = x % per, tri = p < per / 2 ? p * 4 * amp / per - amp : (per - p) * 4 * amp / per - amp;
-      rect(8 + x, 70 - tri, 1, 2, th->accent);
+      rect(8 + x, 70 - tri, 1, 2, ink());
     }
     text(8, 100, "DUCK", th->dim, FONT_SMALL);
     int back = 4 + song.pump * 52 / 127; /* pixels to come back, per beat of 56 */
@@ -1031,7 +1088,7 @@ static void draw_fx(void) {
       }
       g = g < 1 ? 1 : g > 84 ? 84
                              : g;
-      rect(8 + x, 150 - g, 1, g, th->accent);
+      rect(8 + x, 150 - g, 1, g, ink());
     }
     text(128, 30, DIST_NAME[song.dtype % DISTS], th->dim, FONT_SMALL);
     rect(128, 101, 104, 1, th->off);
@@ -1195,13 +1252,13 @@ static void draw_cpu(void) { /* how much of the time the sound takes (on the FM-
 
 /* GLOBAL's ABOUT: who made what this is built from (README.md, "Credits", has all of it) */
 static void draw_about(void) {
-  static const char *const WHO[6][2] = {
-      {"FOMADRUMS", "WITH THANKS TO"}, {"FOMAJAM", "DAVID KONSUMER"}, {"HORTATOR", "DEADACTIVE"},
+  static const char *const WHO[7][2] = {
+      {"THUMPKIN", "BUILT ON FOMAJAM"}, {"FOMAJAM", "DAVID KONSUMER"}, {"FOMA", "DAVID KONSUMER"}, {"HORTATOR", "DEADACTIVE"},
       {"FELUCCA", "LEO KUROSHITA"},
-      {"FONT", "TERMINUS, D.ZHEKOV"}, {"DOCK", "JOAKIM ERIKSSON"}};
-  for (int i = 0; i < 6; i++) {
+      {"FONT", "MEDIEVALSHARP, WMK69"}, {"DOCK", "JOAKIM ERIKSSON"}};
+  for (int i = 0; i < 7; i++) {
     text(6, 28 + i * 16, WHO[i][0], i ? th->dim : th->accent, FONT_SMALL);
-    text(86, 28 + i * 16, WHO[i][1], i ? th->text : th->dim, FONT_SMALL);
+    text(82, 28 + i * 16, WHO[i][1], i ? th->text : th->dim, FONT_SMALL);
   }
 }
 
@@ -1232,6 +1289,7 @@ static int8_t white_of[KEY_COUNT], black_of[KEY_COUNT];
 static const uint16_t PAT_COLOR[PATTERNS] = {
     RGB(255, 48, 40), RGB(255, 128, 0), RGB(255, 208, 0), RGB(168, 240, 0), RGB(40, 224, 40), RGB(0, 232, 136), RGB(0, 224, 224), RGB(0, 152, 255),
     RGB(56, 80, 255), RGB(136, 64, 255), RGB(208, 48, 255), RGB(255, 40, 184), RGB(255, 112, 128), RGB(255, 176, 112), RGB(176, 208, 255), RGB(255, 255, 255)};
+static uint16_t pat_color(int i) { return song.theme ? PAT_COLOR[i] : blend(PAT_COLOR[i], RGB(88, 68, 44), 6); } /* on the screen */
 #define ROWS (board_smk ? 7 : 4) /* (the FM-1 has the keys under them) */
 static void pat_name(char *s, int p) {
   s[0] = 'P';
@@ -1247,7 +1305,7 @@ static void draw_song_keys(void) {
     for (int k = 0; k < PARTS && song.part[k].pat; k++) {
       in |= song.part[k].pat == i + 1;
     }
-    uint16_t c = PAT_COLOR[i];
+    uint16_t c = pat_color(i);
     rect(x, 136, 14, 46, on || in ? c : pattern_used(i) ? dimmed(c, 0) : th->off);
     if (!on && !in) {
       rect(x + 1, 137, 12, 44, th->panel);
@@ -1275,9 +1333,10 @@ static void draw_song(void) {
   char s[16];
   int n = song_parts(), live = playing && song_on, now = live ? shown() : song.part[row].pat ? song.part[row].pat - 1 : shown();
   rect(0, BODY_Y, SCREEN_W, BODY_H, th->bg);
-  rect(4, 28, 62, 34, PAT_COLOR[now]); /* now */
+  dwarf(112, 56, board_smk ? KNOB_Y : 134, blend(th->bg, ink(), 1), blend(th->bg, ink(), 15));
+  sign(4, 28, 62, 34, pat_color(now)); /* now */
   pat_name(s, now);
-  text_center(4, 62, 29, s, th->bg, FONT_BIG);
+  text_center(4, 62, 28, s, th->bg, FONT_BIG);
   int times = live && !song_away && song_part >= 0 && song_part < n ? song.part[song_part].times : 0, i = 0;
   for (int k = 0; k < SONGS; k++) { /* which of the songs this is; a frame: the one that comes next */
     int on = k == song_at(), x = 200 + k * 20;
@@ -1324,18 +1383,22 @@ static void draw_song(void) {
   for (int k = 0; k < ROWS && top + k < n; k++) {
     int r = top + k, y = 68 + k * 16, p = song.part[r].pat - 1, on = live && !song_away && r == song_part;
     if (r == row) {
-      rect(0, y, SCREEN_W, 16, th->panel);
+      for (int q = 0; q < 8; q++) { /* (it fades towards the dwarf) */
+        rect(q ? 92 + q * 4 : 0, y, q ? 4 : 96, 16, blend(th->beat, th->bg, q * 2));
+      }
       rect(0, y, 3, 16, th->accent);
     }
     format_int(s, r + 1);
     text(24 - text_width(s, FONT_SMALL), y, s, on ? th->text : th->dim, FONT_SMALL);
-    rect(32, y + 2, 12, 12, PAT_COLOR[p]);
+    rect(32, y + 2, 12, 12, pat_color(p));
+    frame(34, y + 4, 8, 8, blend(pat_color(p), th->bg, 6));
     pat_name(s, p);
     text(50, y, s, th->text, FONT_SMALL);
     pformat(P_TIMES, song.part[r].times, s);
-    text(82, y, s, on ? th->accent : th->text, FONT_SMALL);
-    for (int q = 0; q < song.part[r].times && q < 16; q++) { /* a mark a time, lit as they go by */
-      rect(122 + q * 7, y + 4, 5, 8, on && q < song_time ? PAT_COLOR[p] : th->off);
+    text(76, y, s, on ? th->accent : th->text, FONT_SMALL);
+    int of = song.part[r].times, marks = of < 7 ? of : 7;
+    for (int q = 0; q < marks; q++) { /* a mark a time (7 at most: a share of them), lit as they go by */
+      rect(102 + q * 5, y + 4, 3, 8, on && q * of < song_time * marks ? pat_color(p) : blend(th->beat, th->dim, 6));
     }
   }
   if (!board_smk) {
@@ -1350,6 +1413,7 @@ static void draw_body(void) {
     for (int t = 0; t < TRACKS; t++) {
       draw_row(t);
     }
+    march(156, blend(th->bg, ink(), 1), blend(th->bg, ink(), 13));
   } else if (page == PG_SOUND) {
     draw_sound();
   } else if (page == PG_MIX) {
@@ -2264,7 +2328,7 @@ static void midi_in(void) {
   }
 }
 
-/* ---- the song to start with: a kit on the 8 tracks, and six patterns to start from (FOMADRUMS's presets table, in
+/* ---- the song to start with: a kit on the 8 tracks, and six patterns to start from (THUMPKIN's presets table, in
  * place of a pattern generator): HOUSE, BOOM BAP, ROCK, BREAK, TRAP, BOSSA; the rest are empty */
 /* a track's steps: "x" on, "X" accented, "2" "3" "4" a ratchet (accented), "?" a 50 % chance, "." a rest */
 static void steps(pattern_t *p, int t, int v, const char *s) {
@@ -2586,6 +2650,12 @@ static int low_drum(int v) { return v == V_BD || v == V_BD2 || v == V_LT || v ==
 /* a screen color for a pad, its brightest part at peak (0..255). The LEDs are linear, the screen isn't: squared, a color
  * looks the same on both */
 static uint32_t pad_rgb(uint16_t c, int peak) {
+  for (int i = 0; i < 9 && !song.theme; i++) { /* THUMPKIN's shades would be pale there */
+    if (c == th->track[i]) {
+      c = BRIGHT[i];
+      break;
+    }
+  }
   uint32_t r = (c >> 11) * 255u / 31u, g = (c >> 5 & 63) * 255u / 63u, b = (c & 31) * 255u / 31u;
   r *= r, g *= g, b *= b;
   uint32_t top = r > g ? (r > b ? r : b) : (g > b ? g : b);

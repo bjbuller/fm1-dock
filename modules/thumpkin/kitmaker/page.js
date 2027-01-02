@@ -6,7 +6,7 @@ import { bank, bounds, clean, decode, dock, drumOf, encode, guess, pcm16, PEAK, 
 
 const $ = (id) => document.getElementById(id);
 const RATE = 44100, LONGEST = 30;                    // seconds kept of a sample
-// the kit's eight drums, in FOMADRUMS' order and colors
+// the kit's eight drums, in THUMPKIN' order and colors
 const LANES = [["BD", "KICK", "#ff4d4d"], ["SD", "SNARE", "#ff8c1a"], ["CH", "HAT", "#ffd21f"], ["OH", "OPEN", "#9be33a"],
   ["CP", "CLAP", "#2ed39a"], ["LT", "TOM", "#22c3e6"], ["RS", "RIM", "#4d8bff"], ["CY", "CYMBAL", "#a36bff"]];
 const S = { files: [], midi: null, dev: null, packs: null, busy: false };   // files: { name, x } (x at RATE, its silence cut)
@@ -128,7 +128,7 @@ const samples = () => pads.filter((p) => p.from).map(sample);
 function hitPad(i) {
   const p = pads[i];
   if (!p.from) return;
-  const s = sample(p), el = $("pads").children[i];   // as FOMADRUMS will play it
+  const s = sample(p), el = $("pads").children[i];   // as THUMPKIN will play it
   play(decode(s.enc), s.rate);
   el.classList.add("flash");
   setTimeout(() => el.classList.remove("flash"), 120);
@@ -153,7 +153,7 @@ function buttons() {
   $("connect").disabled = S.busy;
   $("connect").textContent = S.dev ? "Connected, check again" : "Connect over USB";
   const k = +$("slot").value, full = S.packs && S.packs.has(slotName(k));
-  $("send").textContent = full ? `Replace the kit in slot ${k}` : "Send to FomaDrums";
+  $("send").textContent = full ? `Replace the kit in slot ${k}` : "Send to Thumpkin";
 }
 function slots() {
   const was = +$("slot").value;
@@ -181,9 +181,9 @@ async function connect() {
   const first = !S.dev;
   if (S.dev) { S.dev.close(); S.dev = null; S.packs = null; }
   const d = await findSynth(), list = await d.modules();
-  if (!list.some((m) => m.name === "FOMADRUMS")) { d.close(); throw new Error("The synth answers, but FomaDrums isn't on it. Add FomaDrums first."); }
+  if (!list.some((m) => m.name === "THUMPKIN")) { d.close(); throw new Error("The synth answers, but Thumpkin isn't on it. Add Thumpkin first."); }
   S.dev = d;
-  S.packs = new Set(list.map((m) => m.name).filter((n) => /^FOMAKIT[2-8]?$/.test(n)));
+  S.packs = new Set(list.map((m) => m.name).filter((n) => /^THUMPKIT[2-8]?$/.test(n)));
   if (first) $("slot").value = "";
   slots();
 }
@@ -206,9 +206,9 @@ $("send").onclick = () => working(async () => {
   }
   const list = await S.dev.modules(), got = list.find((m) => m.name === name);
   if (!got || got.state !== "ok") throw new Error("The synth doesn't list the kit. Connect again and send it once more.");
-  const picked = await S.dev.command(CMD.SELECT, "FOMADRUMS");
+  const picked = await S.dev.command(CMD.SELECT, "THUMPKIN");
   S.packs.add(name); $("slot").value = k; slots();
-  say(`${kit} is in slot ${k}. On the synth, turn KIT on the first screen until it says ${kit}.${picked === status([0]) ? "" : " Open FOMADRUMS from the dock's list first."}`, "good");
+  say(`${kit} is in slot ${k}. On the synth, turn KIT on the first screen until it says ${kit}.${picked === status([0]) ? "" : " Open THUMPKIN from the dock's list first."}`, "good");
 });
 $("save").onclick = () => working(async () => {
   const kit = clean($("name").value, 7), data = makeBank(), n = takeNo(kit), k = +$("slot").value;

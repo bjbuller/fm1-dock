@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Make a FOMADRUMS sample kit: .wav files -> the bank a data pack holds (drums.c, "A pack holds a bank").
+"""Make a THUMPKIN sample kit: .wav files -> the bank a data pack holds (drums.c, "A pack holds a bank").
 
-  fomakit.py KIT.txt OUT.bin                 the bank
-  tools/hbmod.py --pack FOMAKIT2 OUT.bin     -> build/modules/fomakit2.dock, a data pack the module finds by name
+  thumpkit.py KIT.txt OUT.bin                 the bank
+  tools/hbmod.py --pack THUMPKIT2 OUT.bin     -> build/modules/thumpkit2.dock, a data pack the module finds by name
 
 A kit is a pack of its own, added to the dock and deleted from it like a synth. There are eight slots, the packs' names:
-FOMAKIT, FOMAKIT2 .. FOMAKIT8. Two kits need two names; a saved song remembers the slot.
+THUMPKIT, THUMPKIT2 .. THUMPKIT8. Two kits need two names; a saved song remembers the slot.
 
 KIT.txt: `kit NAME` (up to 8 of A-Z 0-9; the MACHINE knob shows it), then one sample a line, in the order the VOICE
 knob steps through them (up to 27):
@@ -55,7 +55,7 @@ def read_wav(path):
     """samples (float, mono, -1..1) and rate; PCM through wave, float (format 3) by hand"""
     b = Path(path).read_bytes()
     if b[:4] != b"RIFF" or b[8:12] != b"WAVE":
-        raise SystemExit(f"fomakit: {path}: not a .wav")
+        raise SystemExit(f"thumpkit: {path}: not a .wav")
     o, fmt = 12, None
     while o + 8 <= len(b):
         cid, n = b[o:o + 4], struct.unpack_from("<I", b, o + 4)[0]
@@ -78,11 +78,11 @@ def read_wav(path):
             elif tag == 1 and bits == 32:
                 x = np.frombuffer(d[:len(d) // 4 * 4], "<i4") / 2147483648.0
             else:
-                raise SystemExit(f"fomakit: {path}: a .wav it can't read (format {tag}, {bits} bits)")
+                raise SystemExit(f"thumpkit: {path}: a .wav it can't read (format {tag}, {bits} bits)")
             x = x[:len(x) // ch * ch].reshape(-1, ch).mean(axis=1)
             return x, rate
         o += 8 + n + (n & 1)
-    raise SystemExit(f"fomakit: {path}: no sound in it")
+    raise SystemExit(f"thumpkit: {path}: no sound in it")
 
 
 def resample(x, rate, to):
@@ -168,7 +168,7 @@ def encode(x):
 def clean(s, n):
     s = "".join(c for c in s.upper() if c.isalnum() and c.isascii())
     if not s:
-        raise SystemExit(f"fomakit: a name needs A-Z 0-9: {s!r}")
+        raise SystemExit(f"thumpkit: a name needs A-Z 0-9: {s!r}")
     return s[:n]
 
 
@@ -182,32 +182,32 @@ def parse(path):
             kits.append({"name": clean(w[1], 8), "samples": []})
             continue
         if not kits or len(w) < 3:
-            raise SystemExit(f"fomakit: {path}:{ln}: `kit NAME` first, then NAME SECONDS FILE [RATE] [GAIN]")
+            raise SystemExit(f"thumpkit: {path}:{ln}: `kit NAME` first, then NAME SECONDS FILE [RATE] [GAIN]")
         if w[0].lower() == "slice":
             count = int(w[1])
             if not 1 <= count <= MAX_SAMPLES:
-                raise SystemExit(f"fomakit: {path}:{ln}: 1..{MAX_SAMPLES} slices")
+                raise SystemExit(f"thumpkit: {path}:{ln}: 1..{MAX_SAMPLES} slices")
         rate = int(w[3]) if len(w) > 3 else 22050
         gain = float(w[4]) if len(w) > 4 else 0.0
         if not 4000 <= rate <= 48000:
-            raise SystemExit(f"fomakit: {path}:{ln}: rate {rate}? 4000..48000")
+            raise SystemExit(f"thumpkit: {path}:{ln}: rate {rate}? 4000..48000")
         if w[0].lower() == "slice":
             kits[-1]["samples"] += [{"name": f"S{i + 1}", "voice": None, "slice": (i, count), "files": [here / w[2]],
                                      "rate": rate, "gain": gain} for i in range(count)]
             continue
         name, _, voice = w[0].partition("@")
         if voice and voice.upper() not in VOICES:
-            raise SystemExit(f"fomakit: {path}:{ln}: voice {voice}? {' '.join(VOICES)}")
+            raise SystemExit(f"thumpkit: {path}:{ln}: voice {voice}? {' '.join(VOICES)}")
         kits[-1]["samples"].append({"name": clean(name, 6), "voice": VOICES.index(voice.upper()) if voice else None,
                                     "seconds": float(w[1]),
                                     "files": [here / f for f in w[2].split("+")], "rate": rate, "gain": gain})
     if len(kits) != 1 or not 1 <= len(kits[0]["samples"]) <= MAX_SAMPLES:
-        raise SystemExit(f"fomakit: one kit a file (each is its own pack), of 1..{MAX_SAMPLES} samples")
+        raise SystemExit(f"thumpkit: one kit a file (each is its own pack), of 1..{MAX_SAMPLES} samples")
     for k in kits:
         v = [s["voice"] for s in k["samples"]]
         k["drum"] = None not in v
         if k["drum"] and len(set(v)) != len(v):
-            raise SystemExit(f"fomakit: {k['name']}: two samples on one voice")
+            raise SystemExit(f"thumpkit: {k['name']}: two samples on one voice")
     return kits
 
 
@@ -256,7 +256,7 @@ def main():
         raise SystemExit(__doc__)
     b = build(parse(sys.argv[1]))
     Path(sys.argv[2]).write_bytes(b)
-    print(f"fomakit: {sys.argv[2]}: {len(b)} bytes ({len(b) / 1024:.1f} KiB)")
+    print(f"thumpkit: {sys.argv[2]}: {len(b)} bytes ({len(b) / 1024:.1f} KiB)")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FOMADRUMS's sound (FOMAJAM's engine.c, its synths and MIDI tracks taken out; a step's chance and its locks added):
+/* THUMPKIN's sound (FOMAJAM's engine.c, its synths and MIDI tracks taken out; a step's chance and its locks added):
  * the step sequencer, the mix (sends and ducking), the delay and the output. The drum machines are in drums.c and
  * voices.c, and the other effects in fx.c. Everything runs in
  * 32-frame blocks (as Felucca's engines do), and steps start on a block boundary. This code runs in audio():

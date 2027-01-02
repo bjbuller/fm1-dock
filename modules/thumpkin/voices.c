@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FOMADRUMS's EFM kit: Hortator's drum models (DeadActive/hortator, a Felucca fork, GPL-3.0), played as
- * FOMADRUMS plays its modeled kits: a voice slot each (BD SD CH ...), TUNE DECAY TONE EXTRA on the track's knobs.
+/* THUMPKIN's EFM kit: Hortator's drum models (DeadActive/hortator, a Felucca fork, GPL-3.0), played as
+ * THUMPKIN plays its modeled kits: a voice slot each (BD SD CH ...), TUNE DECAY TONE EXTRA on the track's knobs.
  *
  *   EFM   Hortator's measured FM voices: BDEFM, TMEFM, SDEFM, CPEFM, RSEFM, CBEFM, HHEFM, CYEFM
  *
@@ -140,7 +140,7 @@ typedef struct {
 } dvoice_t;
 typedef struct track {
     int16_t p[P_EDIT];                             /* the model's eight edit values (P_E0 ..) */
-    int8_t nt;                                     /* the note's offset (FOMADRUMS: 0, TUNE is in p[P_E0]) */
+    int8_t nt;                                     /* the note's offset (THUMPKIN: 0, TUNE is in p[P_E0]) */
 } track_t;
 typedef struct {
     const char *name;
@@ -161,7 +161,7 @@ static uint32_t pow2_q16(int32_t d16)
     return oct >= 16u ? r << (oct - 16u) : r >> (16u - oct);
 }
 
-/* ---- Q24 (1.0 = 1 << 24): what the E-FM voices need of Hortator's toolkit, written for FOMADRUMS (that toolkit
+/* ---- Q24 (1.0 = 1 << 24): what the E-FM voices need of Hortator's toolkit, written for THUMPKIN (that toolkit
  * came with the Plaits ports, which are out). tan(pi f) by its Taylor series to x^13: below pi / 4, where the
  * voices use it, it is off by under 1e-4 */
 #define QONE (1 << 24)
@@ -224,7 +224,7 @@ typedef struct {
                                                     * faders (its snare 27 dB under this module's others, its tom 9 dB
                                                     * over); this brings each to where the other kits' same drum is, half
                                                     * by its peak (drums.h's TARGET), half by its loudest 40 ms
-                                                    * (tests/fomadrums_levels.c) */
+                                                    * (tests/thumpkin_levels.c) */
 } slot_t;
 static const slot_t KIT[1][V_COUNT] = {
     { /* EFM: the measured FM voices */
@@ -291,7 +291,7 @@ void hx_hit(int tr, int k, int v, int vel, int tune, int decay, int tone, int ex
         t->nt = 0;
         memset(dv, 0, sizeof *dv);
         dv->active = 1;
-        dv->vel = 127;                             /* (the level is the gain below: FOMADRUMS's accent is in vel) */
+        dv->vel = 127;                             /* (the level is the gain below: THUMPKIN's accent is in vel) */
         dv->age = ++hx_age;
         dv->rng = (int32_t)(hx_age * 2654435761u) | 1;
         m->trigger(t, dv);

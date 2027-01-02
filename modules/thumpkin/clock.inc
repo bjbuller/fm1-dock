@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FOMADRUMS: foma's clock.c (konsumer/foma, as FOMAJAM has it), included by platform.c. On fm1-dock the clock and
+/* THUMPKIN: foma's clock.c (konsumer/foma, as FOMAJAM has it), included by platform.c. On fm1-dock the clock and
  * transport come to the module's midi() in the audio interrupt just before render() (HB_F_MIDI_RT), so each is
  * placed at the start of the block it comes before; time stamps are frames.
  * foma: one MIDI clock for the app, 24 ticks a beat (FOMA_MIDI_CLOCK). It runs at the app's tempo, or follows the

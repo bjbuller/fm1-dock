@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FOMADRUMS: what the screen (main.c) and the sound (engine.c, drums.c, voices.c) share. FOMADRUMS is FOMAJAM
+/* THUMPKIN: what the screen (main.c) and the sound (engine.c, drums.c, voices.c) share. THUMPKIN is FOMAJAM
  * (konsumer/fomajam, GPL-3.0) cut down to a drum machine for fm1-dock: its modeled kits, its sequencer and effects,
  * Plaits' and E-FM's drum voices from Hortator (DeadActive/hortator, GPL-3.0; Plaits' ports MIT), a one-shot sample
  * kit from a data pack, per-step probability and TUNE / DECAY locks. */
@@ -144,7 +144,7 @@ void step_played(int t, int s, int v); /* t's step s had v just played by hand, 
 void midi_out(int status, int d1, int d2); /* a message out over MIDI, sent in order with the notes */
 
 /* ---- the machines: the modeled drums, the Plaits and E-FM kits (voices.c), the sample kit (the data pack) */
-#define USER_KITS 8 /* the kits' slots, a data pack each (FOMAKIT, FOMAKIT2 .. FOMAKIT8): machines after the others. A
+#define USER_KITS 8 /* the kits' slots, a data pack each (THUMPKIT, THUMPKIT2 .. THUMPKIT8): machines after the others. A
                      * saved track keeps its slot, so adding or deleting a kit never moves another's */
 #define USER_MAX 27 /* samples in one, at most: one a key */
 int machine_count(void);

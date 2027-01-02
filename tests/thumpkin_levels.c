@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* How loud each drum of each FOMADRUMS kit is, at the default knobs, full velocity and level: its peak, and its
- * loudest 40 ms (rms), the mean of 8 hits (some are noise, new on each), as shares of full scale, before the mixer. tests/fomadrums_check.py checks them; voices.c's
+/* How loud each drum of each THUMPKIN kit is, at the default knobs, full velocity and level: its peak, and its
+ * loudest 40 ms (rms), the mean of 8 hits (some are noise, new on each), as shares of full scale, before the mixer. tests/thumpkin_check.py checks them; voices.c's
  * TRIM comes from them. Prints: kit voice peak rms */
 #include <math.h>
 #include <stdio.h>

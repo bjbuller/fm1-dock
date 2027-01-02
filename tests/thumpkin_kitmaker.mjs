@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// modules/fomadrums/kitmaker/kit.js on node: its kits against fomakit.py and hbmod.py --pack, byte for byte; the names of a
-// .zip kit's samples; and reading the .zip.      node tests/fomadrums_kitmaker.mjs        (python3 with numpy)
+// modules/thumpkin/kitmaker/kit.js on node: its kits against thumpkit.py and hbmod.py --pack, byte for byte; the names of a
+// .zip kit's samples; and reading the .zip.      node tests/thumpkin_kitmaker.mjs        (python3 with numpy)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bank, bounds, clean, decode, dock, drumOf, encode, guess, resample, unzip } from "../modules/fomadrums/kitmaker/kit.js";
+import { bank, bounds, clean, decode, dock, drumOf, encode, guess, resample, unzip } from "../modules/thumpkin/kitmaker/kit.js";
 
 let failed = 0;
 const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
@@ -17,23 +17,23 @@ const sounds = [["KICK", "BD", wave(5001, 0.02)], ["SNARE", "SD", wave(4000, 0.4
 writeFileSync(join(dir, "in.json"), JSON.stringify(sounds.map(([name, voice, x]) => ({ name, voice, x: [...x] }))));
 execFileSync("python3", ["-c", `
 import json, sys
-sys.path[:0] = [sys.argv[1] + "/modules/fomadrums", sys.argv[1] + "/tools"]
-import numpy as np, fomakit, hbmod
+sys.path[:0] = [sys.argv[1] + "/modules/thumpkin", sys.argv[1] + "/tools"]
+import numpy as np, thumpkit, hbmod
 d = sys.argv[2]
 s = json.load(open(d + "/in.json"))
-fomakit.read_wav = lambda f: (np.array(s[int(f)]["x"]), ${RATE})
-fomakit.finish = lambda x, *a: x
-fomakit.prepare = lambda x, a, b: (x, a, b)
-b = fomakit.build([{"name": "TESTKIT", "drum": True, "samples": [{"name": e["name"], "voice": fomakit.VOICES.index(e["voice"]),
+thumpkit.read_wav = lambda f: (np.array(s[int(f)]["x"]), ${RATE})
+thumpkit.finish = lambda x, *a: x
+thumpkit.prepare = lambda x, a, b: (x, a, b)
+b = thumpkit.build([{"name": "TESTKIT", "drum": True, "samples": [{"name": e["name"], "voice": thumpkit.VOICES.index(e["voice"]),
     "seconds": 9, "files": [i], "rate": ${RATE}, "gain": 0} for i, e in enumerate(s)]}])
 open(d + "/kit.bin", "wb").write(b)
-hbmod.make_pack("FOMAKIT3", b, 4, d + "/kit.dock")
+hbmod.make_pack("THUMPKIT3", b, 4, d + "/kit.dock")
 x = np.sin(np.arange(4410) * 0.05) * 0.5
-fomakit.resample(x, 44100, ${RATE}).astype("<f8").tofile(d + "/half.f64")
+thumpkit.resample(x, 44100, ${RATE}).astype("<f8").tofile(d + "/half.f64")
 `, root, dir]);
 const samples = sounds.map(([name, voice, x]) => ({ name, voice, rate: RATE, enc: encode(x) })), b = bank("TestKit", samples);
-ok(eq(b, readFileSync(join(dir, "kit.bin"))), "the bank is fomakit.py's");
-ok(eq(dock("FOMAKIT3", b, 4), readFileSync(join(dir, "kit.dock"))), "the .dock is hbmod.py --pack's");
+ok(eq(b, readFileSync(join(dir, "kit.bin"))), "the bank is thumpkit.py's");
+ok(eq(dock("THUMPKIT3", b, 4), readFileSync(join(dir, "kit.dock"))), "the .dock is hbmod.py --pack's");
 const x = sounds[0][2], y = decode(samples[0].enc);
 ok(Math.sqrt(x.reduce((s, v, i) => s + (v - y[i] * 32768) ** 2, 0) / x.reduce((s, v) => s + v * v, 0)) < 0.1, "a decoded kick is the kick");
 const half = resample(Float64Array.from({ length: 4410 }, (_, i) => Math.sin(i * 0.05) * 0.5), 44100, RATE);

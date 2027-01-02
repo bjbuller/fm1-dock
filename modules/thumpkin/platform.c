@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FOMADRUMS on fm1-dock: the module's descriptor, and foma's platform calls (fm1.h) on the host's table.
+/* THUMPKIN on fm1-dock: the module's descriptor, and foma's platform calls (fm1.h) on the host's table.
  *
  *   the screen    a framebuffer of the whole screen (HB_F_SCREEN: all of it is the module's); what changed goes to
- *                 the host's blit after each pass of loop(), as foma's fm1.c sends it. Drawing and text as foma's
- *                 common.c, with its fonts
+ *                 the host's blit after each pass of loop(), as foma's fm1.c sends it. Drawing as foma's
+ *                 common.c; the text and the pictures are THUMPKIN's own (art.h)
  *   the panel     HB_F_PANEL: every key and button is an event (ui()); a pass of loop() sees what happened since the
  *                 one before, as foma's button_pressed() does. The SMK-37's own four buttons too (HB_F_XBTN)
  *   the pads      an SMK-37's pads come as notes 36..51 on channel 10; their lights any color (HB_PAD_RGB), on
@@ -11,7 +11,7 @@
  *   MIDI          in: a queue for loop(); clock and transport to clock.inc, in the audio interrupt (HB_F_MIDI_RT).
  *                 Out: a queue too, sent from the main loop (audio() queues what it sends)
  *   the song      the module's flash banks: song 1 in 1 and 2, song 2 in 3 and 4 (song_t is ~14 KiB); SAVE only when stopped
- *   the kits      the data packs FOMAKIT, FOMAKIT2 .. FOMAKIT8 (fomakit.py), found by name
+ *   the kits      the data packs THUMPKIT, THUMPKIT2 .. THUMPKIT8 (thumpkit.py), found by name
  *
  * The app (main.c) runs from draw(): setup() once in init(), then loop() every time the host draws. */
 #include "groove.h"
@@ -150,26 +150,36 @@ static void leds_send(int all)
 }
 
 /* ---- the screen: the framebuffer, pixels byte-swapped as the panel takes them; fb_y0..fb_y1 what changed */
-#include "font1.h"
+#include "art.h"
 static uint16_t fb[SCREEN_W * SCREEN_H];
-static int fb_y0 = SCREEN_H, fb_y1 = 0;
+static int fb_y0 = SCREEN_H, fb_y1 = 0, fb_x0 = SCREEN_W, fb_x1 = 0;
 static inline uint16_t fb_swap(uint32_t c) { return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8)); }
-static void fb_dirty(int y0, int y1)
+static void fb_dirty(int x0, int y0, int x1, int y1)
 {
+    if (x0 < fb_x0) fb_x0 = x0 < 0 ? 0 : x0;
+    if (x1 > fb_x1) fb_x1 = x1 > SCREEN_W ? SCREEN_W : x1;
     if (y0 < fb_y0) fb_y0 = y0;
     if (y1 > fb_y1) fb_y1 = y1;
 }
 #define FB_STRIP 24
+#define FB_NARROW 64                               /* a change no wider than this is sent alone: the playhead, a tile */
 static void midi_pump(void);
 static void fb_flush(void)
 {
+    static uint16_t part[FB_NARROW * FB_STRIP];
+    int w = fb_x1 - fb_x0;
     for (int y = fb_y0; y < fb_y1; y += FB_STRIP) { /* (the host sends such strips itself: no slower) */
         int h = fb_y1 - y < FB_STRIP ? fb_y1 - y : FB_STRIP;
-        H->blit(0, y, SCREEN_W, h, fb + y * SCREEN_W);
+        if (w > 0 && w <= FB_NARROW) {
+            for (int j = 0; j < h; j++)
+                memcpy(part + j * w, fb + (y + j) * SCREEN_W + fb_x0, (unsigned)w * 2u);
+            H->blit(fb_x0, y, w, h, part);
+        } else
+            H->blit(0, y, SCREEN_W, h, fb + y * SCREEN_W);
         midi_pump();
     }
-    fb_y0 = SCREEN_H;
-    fb_y1 = 0;
+    fb_y0 = SCREEN_H, fb_x0 = SCREEN_W;
+    fb_y1 = fb_x1 = 0;
 }
 
 void rect(int x, int y, int w, int h, uint16_t color)
@@ -185,7 +195,7 @@ void rect(int x, int y, int w, int h, uint16_t color)
     for (j = y; j < y1; j++)
         for (i = x; i < x1; i++)
             fb[j * SCREEN_W + i] = c;
-    fb_dirty(y, y1);
+    fb_dirty(x, y, x1, y1);
     midi_pump();
 }
 void clear(uint16_t color) { rect(0, 0, SCREEN_W, SCREEN_H, color); }
@@ -193,7 +203,7 @@ void pixel(int x, int y, uint16_t color)
 {
     if ((unsigned)x < SCREEN_W && (unsigned)y < SCREEN_H) {
         fb[y * SCREEN_W + x] = fb_swap(color);
-        fb_dirty(y, y + 1);
+        fb_dirty(x, y, x + 1, y + 1);
     }
 }
 void frame(int x, int y, int w, int h, uint16_t color)
@@ -217,44 +227,83 @@ void line(int x0, int y0, int x1, int y1, uint16_t color)
         if (e2 <= dx) { err += dx; y0 += sy; }
     }
 }
-static uint32_t font_glyph(int big, uint32_t ch)
+/* two colors mixed: k of 16 parts of b */
+uint16_t blend(uint16_t a, uint16_t b, int k)
+{
+    int r = a >> 11, g = a >> 5 & 63, l = a & 31;
+    r += ((b >> 11) - r) * k + 8 >> 4, g += ((b >> 5 & 63) - g) * k + 8 >> 4, l += ((b & 31) - l) * k + 8 >> 4;
+    return (uint16_t)(r << 11 | g << 5 | l);
+}
+/* a picture of art.h, its tones 1..15 from lo to hi; 0 is clear. Rows from y1 on are left out */
+static void picture(int x, int y, const uint8_t *d, int rows, int y1, uint16_t lo, uint16_t hi)
+{
+    uint16_t tone[16];
+    for (int k = 0; k < 16; k++)
+        tone[k] = fb_swap(blend(lo, hi, k + (k > 7)));
+    for (int j = 0; j < rows && y + j < y1; j++) {
+        int n = d[1];
+        uint16_t *o = fb + (y + j) * SCREEN_W + x + d[0];
+        d += 2;
+        for (int i = 0; i < n; i++) {
+            int v = i & 1 ? d[i >> 1] & 15 : d[i >> 1] >> 4;
+            if (v)
+                o[i] = tone[v];
+        }
+        d += (n + 1) >> 1;
+    }
+    midi_pump();
+}
+void emblem(int x, int y, int i, uint16_t lo, uint16_t hi)
+{
+    picture(x, y, ART_EMBLEM[i & 7], 56, SCREEN_H, lo, hi);
+    fb_dirty(x, y, x + 52, y + 56);
+}
+void dwarf(int x, int y, int y1, uint16_t lo, uint16_t hi)
+{
+    picture(x, y, ART_DWARF, 128, y1, lo, hi);
+    fb_dirty(x, y, x + 128, y1);
+}
+void march(int y, uint16_t lo, uint16_t hi)
+{
+    picture(0, y, ART_MARCH, 28, SCREEN_H, lo, hi);
+    fb_dirty(0, y, SCREEN_W, y + 28);
+}
+
+static const glyph_t *glyph(int big, uint32_t ch)
 {
     if (big && ch >= 'a' && ch <= 'z')
         ch -= 32u;                                 /* the big font has capitals only */
     if (ch < 32u || ch > (big ? 95u : 126u))
         ch = '?';
-    return ch - 32u;
+    return (big ? TH_L_G : TH_S_G) + (ch - 32u);
 }
 int text(int x, int y, const char *s, uint16_t color, int font)
 {
-    int big = font == FONT_BIG, h = big ? 32 : 16, w = big ? 16 : 8;
-    uint16_t c = fb_swap(color);
+    int big = font == FONT_BIG, from = x, y1 = y + (big ? 32 : 16);
     for (; *s; s++) {
-        uint32_t gi = font_glyph(big, (uint8_t)*s);
-        for (int gy = 0; gy < h; gy++) {
-            int py = y + gy;
-            if ((unsigned)py >= SCREEN_H)
-                continue;
-            uint32_t row = big ? FONT1_L[gi * 32u + (uint32_t)gy] : FONT1_S[gi * 16u + (uint32_t)gy];
-            for (int gx = 0; row; gx++, row <<= 1) {
-                int px = x + gx;
-                if (row >> (w - 1) & 1u && (unsigned)px < SCREEN_W)
-                    fb[py * SCREEN_W + px] = c;
-                row &= (1u << (w - 1)) - 1u;
+        const glyph_t *g = glyph(big, (uint8_t)*s);
+        const uint8_t *d = (big ? TH_L : TH_S) + g->at;
+        int i = 0;
+        for (int gy = 0; gy < g->h; gy++)
+            for (int gx = 0; gx < g->w; gx++, i++) {
+                int v = i & 1 ? d[i >> 1] & 15 : d[i >> 1] >> 4, px = x + g->x + gx, py = y + g->y + gy;
+                if (v && (unsigned)px < SCREEN_W && (unsigned)py < SCREEN_H) {
+                    uint16_t *o = &fb[py * SCREEN_W + px];
+                    *o = fb_swap(v == 15 ? color : blend(fb_swap(*o), color, v + (v > 7)));
+                }
             }
-        }
-        fb_dirty(y < 0 ? 0 : y, y + h > SCREEN_H ? SCREEN_H : y + h);
-        x += w;
+        x += g->adv;
     }
+    fb_dirty(from - 2, y < 0 ? 0 : y, x + 2, y1 > SCREEN_H ? SCREEN_H : y1);
     midi_pump();
     return x;
 }
 int text_width(const char *s, int font)
 {
     int n = 0;
-    while (s[n])
-        n++;
-    return n * (font == FONT_BIG ? 16 : 8);
+    for (; *s; s++)
+        n += glyph(font == FONT_BIG, (uint8_t)*s)->adv;
+    return n;
 }
 int text_height(int font) { return font == FONT_BIG ? 32 : 16; }
 
@@ -483,7 +532,7 @@ static int hb_init(const hb_host_t *h)
         started = 1;
         setup();
     }
-    fb_dirty(0, SCREEN_H);
+    fb_dirty(0, 0, SCREEN_W, SCREEN_H);
     return 0;
 }
 static void hb_release(void) {}
@@ -500,7 +549,7 @@ static void hb_render(int32_t *out, uint32_t n)
 static void hb_draw(uint32_t full)
 {
     if (full)
-        fb_dirty(0, SCREEN_H);
+        fb_dirty(0, 0, SCREEN_W, SCREEN_H);
     pass_begin();
     loop();
     fb_flush();
@@ -511,7 +560,7 @@ static void hb_draw(uint32_t full)
 static const hb_param_t PARAMS[1] = {{"LEVEL", 0, 127, 100}};
 HB_DESC = {
     .abi = HB_ABI,
-    .name = "FOMADRUMS",
+    .name = "THUMPKIN",
     .init = hb_init,
     .release = hb_release,
     .note = hb_note,

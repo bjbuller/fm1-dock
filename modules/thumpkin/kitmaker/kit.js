@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// FOMADRUMS kits in the browser: samples -> the bank a data pack holds -> its .dock, byte for byte what
-// fomakit.py and tools/hbmod.py --pack make of the same samples (tests/fomadrums_kitmaker.mjs). No DOM in here.
+// THUMPKIN kits in the browser: samples -> the bank a data pack holds -> its .dock, byte for byte what
+// thumpkit.py and tools/hbmod.py --pack make of the same samples (tests/thumpkin_kitmaker.mjs). No DOM in here.
 import { crc32 } from "../../../docs/dock.js";
 
 export const VOICES = ["BD", "BD2", "SD", "SD2", "RS", "CP", "LT", "MT", "HT", "CH", "OH", "CY", "RD", "CB", "CB2", "TB",
@@ -132,7 +132,7 @@ export function dock(packName, data, version = 1) {
   if (b.length > PACK_MAX) throw new Error(`The kit is ${Math.ceil(b.length / 1024)} KB. The most is 272 KB: use a lower quality or shorter samples.`);
   return b;
 }
-export const slotName = (k) => (k > 1 ? `FOMAKIT${k}` : "FOMAKIT");
+export const slotName = (k) => (k > 1 ? `THUMPKIT${k}` : "THUMPKIT");
 
 // which sample is which drum: [{ i, voice }] for the drums in free, by how low, bright, loud and long each is
 export function guess(sounds, rate, free = VOICES) {

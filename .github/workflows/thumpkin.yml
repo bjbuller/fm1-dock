@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# THUMPKIN's module, built with JieLi's toolchain (zvenson/fm1-build) on a push that touches it,
+# its size printed (tools/hbmod.py --info) and kept as the run's "packages" artifact; then tests/thumpkin_check.py.
+name: thumpkin
+on:
+  push:
+    paths: ["modules/thumpkin/**", "tests/thumpkin_*", ".github/workflows/thumpkin.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      sdk: false
+      build: |
+        python3 tools/hbmod.py modules/thumpkin
+        python3 tools/hbmod.py --info build/modules/thumpkin.dock
+        ls -l build/modules/thumpkin.dock
+        base64 -w 160 build/modules/thumpkin.dock | sed 's/^/DOCK64 /'   # (the file from the job's log)
+        cp build/modules/thumpkin.dock /tmp/rgb.dock                     # and against upstream's main, as its catalog has it
+        curl -fsSL https://raw.githubusercontent.com/joakimeriksson/fm1-dock/main/firmware/dock/hb_module.h -o firmware/dock/hb_module.h
+        python3 tools/hbmod.py modules/thumpkin
+        base64 -w 160 build/modules/thumpkin.dock | sed 's/^/MAIN64 /'
+        cp /tmp/rgb.dock build/modules/thumpkin.dock
+      test: pip install -q numpy && python3 tests/thumpkin_check.py && node tests/thumpkin_kitmaker.mjs   # (numpy: thumpkit.py)
+      packages: build/modules/thump*.dock

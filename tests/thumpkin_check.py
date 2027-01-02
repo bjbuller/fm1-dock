@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""FOMADRUMS (modules/fomadrums) on this computer, through tests/fomadrums_host.c (a fake host): it starts, its
+"""THUMPKIN (modules/thumpkin) on this computer, through tests/thumpkin_host.c (a fake host): it starts, its
 presets play, its pages draw, the SMK-37's pads toggle steps on PATTERN and play tracks elsewhere (their lights
-too), a sampled kit made here (the data pack FOMAKIT) loads and plays with velocity, a break
-made here (clicks at known pitches: FOMAKIT3) plays its slices from the pads, early hits are recorded on the step they
+too), a sampled kit made here (the data pack THUMPKIT) loads and plays with velocity, a break
+made here (clicks at known pitches: THUMPKIT3) plays its slices from the pads, early hits are recorded on the step they
 are nearest and struck once, and a drum struck again while it rings does not pop.
-  tests/fomadrums_check.py          (needs cc; the screens it saw: build/host/fomadrums-*.ppm, the sound .wav)"""
+  tests/thumpkin_check.py          (needs cc; the screens it saw: build/host/thumpkin-*.ppm, the sound .wav)"""
 import struct
 import subprocess
 import sys
@@ -16,8 +16,8 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1]
 OUT = SRC / "build" / "host"
 OUT.mkdir(parents=True, exist_ok=True)
-EXE = OUT / "fomadrums_host"
-KIT = OUT / "fomadrums-kit.bin"                     # make_kit()'s
+EXE = OUT / "thumpkin_host"
+KIT = OUT / "thumpkin-kit.bin"                     # make_kit()'s
 failures = []
 
 
@@ -28,15 +28,15 @@ def check(case, ok, why):
 
 
 def build():
-    srcs = sorted(str(p) for p in (SRC / "modules/fomadrums").glob("*.c"))
+    srcs = sorted(str(p) for p in (SRC / "modules/thumpkin").glob("*.c"))
     subprocess.run(["cc", "-O1", "-w", "-fno-builtin", f"-I{SRC}/firmware/dock", f"-I{SRC}/modules/lib",
-                    f"-I{SRC}/modules/fomadrums", "-o", str(EXE), str(SRC / "tests/fomadrums_host.c"), *srcs],
+                    f"-I{SRC}/modules/thumpkin", "-o", str(EXE), str(SRC / "tests/thumpkin_host.c"), *srcs],
                    check=True)
 
 
 def run(name, board, script, kit=None, banks=None):
     env = dict(__import__("os").environ, **({"FD_BANKS": str(banks)} if banks else {}))
-    args = [str(EXE), str(OUT / f"fomadrums-{name}"), board] + ([str(k) for k in kit] if isinstance(kit, list) else [str(kit)] if kit else [])
+    args = [str(EXE), str(OUT / f"thumpkin-{name}"), board] + ([str(k) for k in kit] if isinstance(kit, list) else [str(kit)] if kit else [])
     r = subprocess.run(args, input=script, capture_output=True, text=True, timeout=120, env=env)
     if r.returncode:
         raise SystemExit(f"{name}: exit {r.returncode}\n{r.stderr}")
@@ -49,7 +49,7 @@ def run(name, board, script, kit=None, banks=None):
         elif line.startswith("rgb "):
             k, v = line[4:].split(":", 1)
             pads[k + " rgb"] = [tuple(bytes.fromhex(c)) for c in v.split()]
-    d = (OUT / f"fomadrums-{name}.wav").read_bytes()[44:]
+    d = (OUT / f"thumpkin-{name}.wav").read_bytes()[44:]
     left = struct.unpack(f"<{len(d) // 2}h", d)[0::2]
     return pads, left
 
@@ -71,17 +71,17 @@ def pitch(x, t0, t1):
 
 
 def make_break():
-    """a "break" of 16 slices of 0.2 s, slice i a sine of 200 + 100 i Hz, through fomakit.py: FOMAKIT3's bank"""
-    w = OUT / "fomadrums-break.wav"
+    """a "break" of 16 slices of 0.2 s, slice i a sine of 200 + 100 i Hz, through thumpkit.py: THUMPKIT3's bank"""
+    w = OUT / "thumpkin-break.wav"
     with wave.open(str(w), "wb") as f:
         f.setparams((1, 2, 22050, 0, "NONE", ""))
         f.writeframes(b"".join(struct.pack("<h", int(20000 * sin(2 * pi * (200 + 100 * (n // 4410)) * n / 22050)))
                                for n in range(16 * 4410)))
-    t = OUT / "fomadrums-break.txt"
+    t = OUT / "thumpkin-break.txt"
     t.write_text(f"kit TESTBRK\nslice 16 {w.name}\n")
-    subprocess.run([sys.executable, str(SRC / "modules/fomadrums/fomakit.py"), str(t), str(OUT / "fomadrums-break.bin")],
+    subprocess.run([sys.executable, str(SRC / "modules/thumpkin/thumpkit.py"), str(t), str(OUT / "thumpkin-break.bin")],
                    check=True, stdout=subprocess.DEVNULL)
-    return f"FOMAKIT3={OUT / 'fomadrums-break.bin'}"
+    return f"THUMPKIT3={OUT / 'thumpkin-break.bin'}"
 
 
 def song_of(banks, slot=0):
@@ -110,7 +110,7 @@ def layers_of(banks, pattern, track):
 
 def layers():
     """how hard each hit was, and two sounds on a step"""
-    kit, banks = make_break(), OUT / "fomadrums-banks3.bin"
+    kit, banks = make_break(), OUT / "thumpkin-banks3.bin"
     banks.unlink(missing_ok=True)
     rec = BREAK + "T 150\nE 6 9\nT 700\nB 13\nb 13\nT 800\nB 12\nb 12\n"
     s = rec + "T 2800\nP 2 30\nT 3300\nP 2 70\nT 3800\nP 2 120\nT 3805\nP 9 90\nT 4600\nB 13\nb 13\n"
@@ -145,25 +145,25 @@ BREAK = "T 20\nE 0 4\nT 30\nB 11\nb 11\nT 40\nE 5 40\nT 60\nB 6\nb 6\nT 90\n"
 
 
 def make_kit():
-    """a drum kit of eight sounds on the tracks' voices, 0.15 s (the kick 0.05 s) sines of 300 Hz and up by 300: FOMAKIT2's bank"""
+    """a drum kit of eight sounds on the tracks' voices, 0.15 s (the kick 0.05 s) sines of 300 Hz and up by 300: THUMPKIT2's bank"""
     lines = ["kit EIGHT"]
     for i, name in enumerate("KICK@BD SNARE@SD HAT@CH RIDE@OH SNARE2@CP KICK2@LT GHOST@RS CRASH@CY".split()):
-        w = OUT / f"fomadrums-kit{i}.wav"
+        w = OUT / f"thumpkin-kit{i}.wav"
         with wave.open(str(w), "wb") as f:
             f.setparams((1, 2, 22050, 0, "NONE", ""))
             f.writeframes(b"".join(struct.pack("<h", int(20000 * sin(2 * pi * 300 * (i + 1) * n / 22050))) for n in range(3300)))
         lines.append(f"{name} {0.15 if i else 0.05} {w.name}")
-    (OUT / "fomadrums-kit.txt").write_text("\n".join(lines) + "\n")
-    subprocess.run([sys.executable, str(SRC / "modules/fomadrums/fomakit.py"), str(OUT / "fomadrums-kit.txt"),
-                    str(OUT / "fomadrums-kit.bin")], check=True, stdout=subprocess.DEVNULL)
-    return f"FOMAKIT2={OUT / 'fomadrums-kit.bin'}"
+    (OUT / "thumpkin-kit.txt").write_text("\n".join(lines) + "\n")
+    subprocess.run([sys.executable, str(SRC / "modules/thumpkin/thumpkit.py"), str(OUT / "thumpkin-kit.txt"),
+                    str(OUT / "thumpkin-kit.bin")], check=True, stdout=subprocess.DEVNULL)
+    return f"THUMPKIT2={OUT / 'thumpkin-kit.bin'}"
 
 
 def levels():
-    """every machine's drums about as loud as the other machines' same drum (tests/fomadrums_levels.c)"""
-    exe, m = OUT / "fomadrums_levels", SRC / "modules/fomadrums"
+    """every machine's drums about as loud as the other machines' same drum (tests/thumpkin_levels.c)"""
+    exe, m = OUT / "thumpkin_levels", SRC / "modules/thumpkin"
     subprocess.run(["cc", "-O1", "-w", "-fno-builtin", f"-I{SRC}/firmware/dock", f"-I{SRC}/modules/lib", f"-I{m}",
-                    "-o", str(exe), str(SRC / "tests/fomadrums_levels.c"), str(m / "drums.c"), str(m / "voices.c"),
+                    "-o", str(exe), str(SRC / "tests/thumpkin_levels.c"), str(m / "drums.c"), str(m / "voices.c"),
                     "-lm"], check=True)
     d = {}
     for line in subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines():
@@ -177,7 +177,7 @@ def levels():
 
 def duplicates():
     """DUPLICATE (ARP): the pattern whole in the next empty one; on SONG a part too; playing, no jump; nothing overwritten"""
-    banks = OUT / "fomadrums-banks9.bin"
+    banks = OUT / "thumpkin-banks9.bin"
     press = lambda t, b: f"T {t}\nB {b}\nb {b}\n"
     size, msize = 5 * 8 * 16, 2 * 8 * 16
     def of(p):                                                                     # all that pattern p (from 1) has
@@ -217,7 +217,7 @@ def duplicates():
 
 def whole_kits():
     """< >: a kit on all eight tracks at once"""
-    kits, banks = [make_kit(), make_break()], OUT / "fomadrums-banks4.bin"
+    kits, banks = [make_kit(), make_break()], OUT / "thumpkin-banks4.bin"
     banks.unlink(missing_ok=True)
     s = "T 100\nB 16\nb 16\nT 150\n" + "".join(f"P {8 + i} 100\nT {400 + 250 * i}\n" for i in range(8)) + "T 2300\nP 8 100\nP 15 100\nT 2500\n"
     _, x = run("kits", "smk", s + "B 9\nb 9\nT 3300\n", kits, banks)
@@ -248,7 +248,7 @@ def breaks():
     check("pads by track", pads["drums"][0][3] == "A" and c < 150 and pads["back"][0].count("T") == 8,
           f"another track chosen, the pads are the drums again (the kick: {c:.0f} Hz)")
     # recorded at 120 BPM (a step is 125 ms): PLAY, then hits 40 ms before and after steps of the second bar
-    banks = OUT / "fomadrums-banks2.bin"
+    banks = OUT / "thumpkin-banks2.bin"
     for name, off in (("early", -40), ("late", 40)):
         banks.unlink(missing_ok=True)
         s = BREAK + "T 150\nE 6 9\nT 700\nB 13\nb 13\nT 800\nB 12\nb 12\n"
@@ -277,7 +277,7 @@ def breaks():
 
 def controls():
     """the SMK-37's wheel, pedals and faders"""
-    kits, banks = [make_kit(), make_break()], OUT / "fomadrums-banks5.bin"
+    kits, banks = [make_kit(), make_break()], OUT / "thumpkin-banks5.bin"
     start = "T 100\nB 16\nb 16\nT 150\nE 6 9\nT 700\n"             # the drum kit on all tracks, pattern 10 (empty)
     bend = lambda v: f"M 0xe0 {(v + 8192) & 127} {(v + 8192) >> 7}\n"
 
@@ -373,7 +373,7 @@ def parts_of(banks, slot=0):
 
 def songs():
     """the SONG page: patterns in a row, by themselves, by the pedal, by the pads, and a performance recorded"""
-    banks = OUT / "fomadrums-banks6.bin"
+    banks = OUT / "thumpkin-banks6.bin"
     page = "T 50\nE 1 200\nT 60\nE 1 200\nT 100\nB 11\nb 11\nT 150\nB 11\nb 11\nT 200\n"       # 250 BPM: a pattern is 0.96 s
     tap = lambda t, *ps: "".join(f"T {t + 100 * i}\nP {q - 1} 100\n" for i, q in enumerate(ps))
     press = lambda t, b: f"T {t}\nB {b}\nb {b}\n"
@@ -484,7 +484,7 @@ def songs():
 def kit_page():
     """what it starts on: the eight tracks as pads. A pad (an FM-1's key) plays and picks one, KNOB2 its machine, KNOB3 its
     drum with its steps, KNOB1 all the machines"""
-    banks = OUT / "fomadrums-banks7.bin"
+    banks = OUT / "thumpkin-banks7.bin"
     save = lambda t, b=9: f"T {t}\nB {b}\nb {b}\nT {t + 900}\n"
     grid = lambda: [(steps_of(banks, p, t), layers_of(banks, p, t)) for p in range(16) for t in range(8)]
     banks.unlink(missing_ok=True)
@@ -549,7 +549,7 @@ def pops():
 
 def linked():
     """MIDI clock: led by INT + CLOCK ON; AUTO, the default, follows one coming in, its tempo changes too, and sends none"""
-    log = OUT / "fomadrums-midi.txt"
+    log = OUT / "thumpkin-midi.txt"
     env = __import__("os").environ
 
     def go(name, script):
@@ -597,7 +597,7 @@ def linked():
 def main():
     build()
     make_kit()
-    print("FOMADRUMS")
+    print("THUMPKIN")
     pads, x = run("play", "fm1", "T 200\nB 12\nb 12\nT 2200\nB 12\nb 12\nT 4000\n")
     check("silent", peak(x, 0, 0.19) == 0, "nothing before PLAY")
     check("plays", peak(x, 0.2, 2.2) > 8000, f"the HOUSE preset after PLAY (peak {peak(x, 0.2, 2.2)})")
@@ -622,7 +622,7 @@ def main():
     loud, soft = peak(x, 0.3, 0.9), peak(x, 0.9, 1.5)
     check("sampled kit", loud > 8000 and loud > 2 * soft > 0,
           f"MACHINE to the pack's kit: its KICK, with velocity ({loud} / {soft})")
-    banks = OUT / "fomadrums-banks.bin"
+    banks = OUT / "thumpkin-banks.bin"
     banks.unlink(missing_ok=True)
     run("save", "smk", "T 100\nB 11\nb 11\nT 200\nE 5 5\nT 300\nB 9\nb 9\nT 400\n", KIT, banks)
     hit = "T 100\nB 6\nb 6\nT 200\nP 8 127\nT 700\n"

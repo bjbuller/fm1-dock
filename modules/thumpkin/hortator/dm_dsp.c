@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * Drum machine fork: 2026 DEADACTIVE */
-/* Changed for FOMADRUMS: the vg_trk line (Hortator's voice-group tracks) and the M1-C section (the Plaits ports' toolkit) taken out. */
+/* Changed for THUMPKIN: the vg_trk line (Hortator's voice-group tracks) and the M1-C section (the Plaits ports' toolkit) taken out. */
 /* Drum model building blocks, all fixed point. Envelopes are Q24 (ENV1 = full) and fall by a
  * per-sample factor from DECAY_K (Q16; index 0..127 = 5 ms .. 4 s to -60 dB, exponential). */
 #define ENV1 (1 << 24)
@@ -76,6 +76,6 @@ static inline void dm_end(dvoice_t *v)
  * of, offline. A model whose voices share state across tracks (the metal bank: dm_metal.c metal_src; SKIN's bodies:
  * dm_memb.c memb_of) keeps a private copy of it for this track, so the audio ISR, which preempts the render anywhere,
  * never meets the scratch's state, nor the render the live one */
-/* (FOMADRUMS: no rendered hit, so no vg_trk) */
+/* (THUMPKIN: no rendered hit, so no vg_trk) */
 
-/* (FOMADRUMS: Hortator's M1-C section, its Q24 toolkit for the Plaits ports, taken out with them) */
+/* (THUMPKIN: Hortator's M1-C section, its Q24 toolkit for the Plaits ports, taken out with them) */

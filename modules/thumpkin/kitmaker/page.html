@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FomaDrums Kit Maker</title>
+<title>Thumpkin Kit Maker</title>
 <style>
 @FONTS@
 /* the BLACK theme's colors (../themes.h), as the synth's screen draws them */
@@ -64,9 +64,9 @@ footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-
 </style>
 </head>
 <body>
-<header><div class="wide"><h1>Kit Maker</h1><span class="ver">v@VERSION@</span><a href="https://bjbuller.github.io/fomadrums/">FomaDrums</a></div></header>
+<header><div class="wide"><h1>Kit Maker</h1><span class="ver">v@VERSION@</span><a href="https://bjbuller.github.io/thumpkin/">Thumpkin</a></div></header>
 <main class="wide">
-<div id="pitch"><p>Your drums. In FomaDrums.</p><p class="dim">Drop in your samples, hear them on the pads, and send the kit to your synth. It plays every pattern you already have.</p></div>
+<div id="pitch"><p>Your drums. In Thumpkin.</p><p class="dim">Drop in your samples, hear them on the pads, and send the kit to your synth. It plays every pattern you already have.</p></div>
 <section id="drop">
   <h2><span>Open your samples</span></h2>
   <div class="row">
@@ -93,7 +93,7 @@ footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-
 </section>
 
 <section id="out" hidden>
-  <h2><span>Send it to FomaDrums</span></h2>
+  <h2><span>Send it to Thumpkin</span></h2>
   <div class="row">
     <label>Kit name <input id="name" type="text" maxlength="7" size="8" value="KIT" autocomplete="off" spellcheck="false"></label>
     <label>Sound <select id="rate"><option value="32000">Clean, 32 kHz</option><option value="22050" selected>Normal, 22 kHz</option><option value="16000">Dark, 16 kHz</option><option value="11025">Gritty, 11 kHz</option></select></label>
@@ -102,10 +102,10 @@ footer { display:grid; grid-template-columns:repeat(8,1fr); height:32px; margin-
   </div>
   <div class="row">
     <button id="connect">Connect over USB</button>
-    <button id="send" class="main" disabled>Send to FomaDrums</button>
+    <button id="send" class="main" disabled>Send to Thumpkin</button>
     <button id="save">Save the kit as a file</button>
   </div>
-  <p class="dim" >Save your song on the synth before you send. Sending a kit restarts FomaDrums, and an unsaved song is lost.</p>
+  <p class="dim" >Save your song on the synth before you send. Sending a kit restarts Thumpkin, and an unsaved song is lost.</p>
   <progress id="bar" max="1" value="0" hidden></progress>
   <p id="say" role="status"></p>
 </section>

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* modules/fomadrums on this computer: a fake fm1-dock host (hb_host_t) that runs the module as the dock does (init,
+/* modules/thumpkin on this computer: a fake fm1-dock host (hb_host_t) that runs the module as the dock does (init,
  * ui events, draw passes, render blocks), from a script; out come the screen at the times SHOT asks (PPM), the sound
- * (WAV) and the pad lights. tests/fomadrums_check.sh builds and runs it.
+ * (WAV) and the pad lights. tests/thumpkin_check.sh builds and runs it.
  *
- *   fomadrums_host OUT [fm1|smk|smkrgb] [KIT.bin | NAME=KIT.bin ...] < script      (a pack each; no NAME: FOMAKIT)
+ *   thumpkin_host OUT [fm1|smk|smkrgb] [KIT.bin | NAME=KIT.bin ...] < script      (a pack each; no NAME: THUMPKIT)
  *
  * The script, one command a line, at a time in ms that only goes up:
  *   T ms            run until then (draw every 10 ms, render 256-frame blocks)
@@ -195,7 +195,7 @@ int main(int argc, char **argv)
 #endif
     for (int i = 3; i < argc && packs < 8; i++) {
         char *eq = strchr(argv[i], '=');
-        snprintf(pack[packs].name, sizeof pack[packs].name, "%.*s", eq ? (int)(eq - argv[i]) : 7, eq ? argv[i] : "FOMAKIT");
+        snprintf(pack[packs].name, sizeof pack[packs].name, "%.*s", eq ? (int)(eq - argv[i]) : 8, eq ? argv[i] : "THUMPKIT");
         FILE *f = fopen(eq ? eq + 1 : argv[i], "rb");
         if (!f) return 3;
         fseek(f, 0, SEEK_END);
@@ -204,7 +204,7 @@ int main(int argc, char **argv)
         uint8_t *b = malloc((size_t)n);
         if (fread(b, 1, (size_t)n, f) != (size_t)n) return 3;
         fclose(f);
-        pack[packs].data = b;                      /* the pack's data (what fomakit.py writes before hbmod.py --pack) */
+        pack[packs].data = b;                      /* the pack's data (what thumpkit.py writes before hbmod.py --pack) */
         pack[packs++].n = (uint32_t)n;
     }
     const char *banks = getenv("FD_BANKS");

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* From FOMAJAM (konsumer/fomajam bf21d39), Copyright (C) 2026 David Konsumer; changed for FOMADRUMS: 9 track colours kept for its 8 tracks. */
+/* From FOMAJAM (konsumer/fomajam bf21d39), Copyright (C) 2026 David Konsumer; changed for THUMPKIN: 9 track colours kept for its 8 tracks. */
 /* FOMAJAM's color themes: one for each FM-1 color that stores list (black, grey, blue, green, dark green,
  * purple, red, orange; owners also mention teal), plus two extras. A theme added here appears on the GLOBAL page.
  *
@@ -20,7 +20,7 @@ typedef struct {
   const char *name;
   uint16_t bg, panel, off, beat, text, dim, accent;
   uint16_t knob[4];
-  uint16_t track[9]; /* (FOMAJAM's nine: FOMADRUMS has 8 tracks, the voices use the first 8) */
+  uint16_t track[9]; /* (FOMAJAM's nine: THUMPKIN has 8 tracks, the voices use the first 8) */
 } theme_t;
 
 /* the steps' and tracks' colors, shared by the finish themes (a pattern reads the same in any of them);
@@ -33,8 +33,15 @@ typedef struct {
 #define DARK(name, bg, panel, off, beat, text, dim, accent) \
   {name, HEX(bg), HEX(panel), HEX(off), HEX(beat), HEX(text), HEX(dim), HEX(accent), KNOBS, RAINBOW}
 
+static const uint16_t BRIGHT[9] = RAINBOW; /* THUMPKIN's colors on an SMK-37's pads */
+
 static const theme_t THEMES[] = {
-    DARK("BLACK", 0x000000, 0x17171a, 0x26262b, 0x3c3c44, 0xf2f2f2, 0x6e6e78, 0xff9a2e),
+    {
+        "SAGA", /* THUMPKIN's own, in FOMAJAM's BLACK's place: parchment on black, the rainbow as old heraldry has it */
+        HEX(0x080400), HEX(0x181008), HEX(0x201810), HEX(0x382c20), HEX(0xe9d9b2), HEX(0x8c7b5e), HEX(0xe9d9b2),
+        {HEX(0xcf4a41), HEX(0xdcb640), HEX(0x41a788), HEX(0x5f7ed2)},
+        {HEX(0xcf4a41), HEX(0xdc843a), HEX(0xdcb640), HEX(0x8cab48), HEX(0x41a788), HEX(0x3f98b6), HEX(0x5f7ed2), HEX(0x9468c6), HEX(0xc06a92)},
+    },
     DARK("GREY", 0x101114, 0x25272c, 0x31343b, 0x484c55, 0xf0f2f5, 0x7c818c, 0xd4d9e2),
     DARK("BLUE", 0x060a18, 0x0f1a36, 0x16244a, 0x22356a, 0xe8f0ff, 0x5f74a8, 0x3d8bff),
     DARK("GREEN", 0x061208, 0x112a16, 0x183a1f, 0x25542e, 0xeaffef, 0x5e9468, 0x5ee07a),

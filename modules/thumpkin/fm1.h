@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* What FOMADRUMS uses of foma's platform (konsumer/foma's fm1.h, as FOMAJAM has it), here on fm1-dock's host table
+/* What THUMPKIN uses of foma's platform (konsumer/foma's fm1.h, as FOMAJAM has it), here on fm1-dock's host table
  * (platform.c): the same calls, so main.c, engine.c and drums.c read as FOMAJAM's do. Integers only. */
 #ifndef FM1_H
 #define FM1_H
@@ -100,6 +100,10 @@ void line(int x0, int y0, int x1, int y1, uint16_t color);
 int text(int x, int y, const char *s, uint16_t color, int font);
 int text_width(const char *s, int font);
 int text_height(int font);
+uint16_t blend(uint16_t a, uint16_t b, int k); /* k of 16 parts of b */
+void emblem(int x, int y, int i, uint16_t lo, uint16_t hi); /* THUMPKIN's pictures (art.h), from color lo to hi */
+void dwarf(int x, int y, int y1, uint16_t lo, uint16_t hi); /* down to y1 */
+void march(int y, uint16_t lo, uint16_t hi);
 
 /* ---- MIDI: in (from the host: every channel message the module gets) and out */
 int midi_read(uint8_t *status, uint8_t *d1, uint8_t *d2); /* 0: none; else 1 */
