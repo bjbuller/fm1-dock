@@ -73,7 +73,20 @@ def dwarf():
     # fur collar
     for k in range(46):
         q=math.pi*(k/45); x=66-27*math.cos(q); y=56+7*math.sin(q); A.ln([(x,y-3),(x+R.uniform(-2,2),y+R.uniform(3,6))],R.choice((90,130,165)),.7)
-    # the war drum
+    # head: face in the helm's shade
+    A.ell(66,40,13.5,13,40)
+    A.poly([(54,38),(58,48),(74,48),(78,38)],96)
+    # beard
+    for k in range(95):
+        u=R.uniform(-1,1); x=66+u*13; y=45-abs(u)*6+R.uniform(0,2); e=66+u*19+R.uniform(-2,2); l=84-abs(u)*17+R.uniform(-4,5)
+        A.bez((x,y),(x+u*9,y+12),(e+u*6,l-16),(e-u*9,l),R.choice((70,110,150,190,225)),R.uniform(.5,1.0))
+    # two braids with rings
+    for sg in(-1,1):
+        for k in range(5):
+            y=57+k*4.7; x=66+sg*(13-k*.45); A.ell(x-1.2,y,2.7,3.2,150,20,2); A.ell(x+1.2,y+2.4,2.7,3.2,195,20,2)
+        bx=66+sg*11; A.poly([(bx-3.3,80),(bx+3.3,80),(bx+2.9,84),(bx-2.9,84)],235,20)
+        for q in(-2,0,2): A.ln([(bx+q*.6,84),(bx+q*1.2,88)],180,.8)
+    # the war drum, in front of the beard
     dx,dy=66,98
     A.poly([(dx-41,dy),(dx-44,dy+14),(dx-38,dy+34),(dx+38,dy+34),(dx+44,dy+14),(dx+41,dy)],40,None,2,(0,2,76,(0,.3)))
     A.ell(dx,dy+33,38,5,30)
@@ -82,19 +95,6 @@ def dwarf():
         if k<12: c=-1+2*(k+1)/12; A.ln([(dx+39*math.sin(b*1.5),dy+27+5*math.cos(b*1.5)),(dx+41*math.sin(c*1.5),dy+3+6*math.cos(c*1.5))],120,.6)
     for h,t in((0,10),(5,8)): A.d.arc([(dx-42)*Z,(dy-9+h)*Z,(dx+42)*Z,(dy+9+h)*Z],0,180,fill=190,width=4)
     A.ell(dx,dy,42,8.5,14); A.ell(dx,dy,41,7.6,120,210,3); A.ell(dx+2,dy-.6,33,5.4,140); A.ell(dx,dy,20,3.4,None,100,2)
-    # head: face in the helm's shade
-    A.ell(66,40,13.5,13,40)
-    A.poly([(54,38),(58,48),(74,48),(78,38)],96)
-    # beard
-    for k in range(95):
-        u=R.uniform(-1,1); x=66+u*13; y=45-abs(u)*6+R.uniform(0,2); e=66+u*19+R.uniform(-2,2); l=90-abs(u)*20+R.uniform(-4,5)
-        A.bez((x,y),(x+u*9,y+12),(e+u*6,l-16),(e-u*9,l),R.choice((70,110,150,190,225)),R.uniform(.5,1.0))
-    # two braids with rings
-    for sg in(-1,1):
-        for k in range(9):
-            y=58+k*5; x=66+sg*(13-k*.45); A.ell(x-1.2,y,2.7,3.2,150,20,2); A.ell(x+1.2,y+2.4,2.7,3.2,195,20,2)
-        A.poly([(66+sg*9-3.4,101),(66+sg*9+3.4,101),(66+sg*9+3,105),(66+sg*9-3,105)],235,20)
-        for q in(-2,0,2): A.ln([(66+sg*9+q*.6,105),(66+sg*9+q*1.3,111)],180,.8)
     # moustache
     for sg in(-1,1):
         for k in range(8): A.bez((66+sg*1,45+k*.5),(66+sg*8,43+k*.6),(66+sg*13,50+k),(66+sg*(18-k*.6),59+k*.8),150+k*12,.8)
