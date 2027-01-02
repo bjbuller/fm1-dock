@@ -70,6 +70,15 @@ def dwarf():
     # cloak
     A.poly([(66,44),(46,50),(33,60),(25,80),(22,100),(110,100),(106,80),(99,60),(86,50)],34,120,2,(18,2.2,92,(0,.45)))
     for x0,x1 in((40,30),(47,40),(86,94),(93,102)): A.bez((x0,56),(x0,70),(x1,80),(x1,98),100,.5)
+    # its folds and weave, on the side in the open
+    for x0, x1, x2 in ((84, 87, 87), (89, 94, 95), (94, 101, 103)):
+        A.bez((x0, 56), (x0 + 2, 70), (x1, 82), (x2, 100), 135, .9)
+    for k in range(13):
+        y = 60 + k * 3.1
+        for j in range(8):
+            x = 80 + j * 3.6 + (k & 1) * 1.8
+            if x < 96 + (y - 56) * .27:
+                A.ln([(x, y), (x + 1.7, y + 1.5)], 112, .7)
     # fur collar
     for k in range(46):
         q=math.pi*(k/45); x=66-27*math.cos(q); y=56+7*math.sin(q); A.ln([(x,y-3),(x+R.uniform(-2,2),y+R.uniform(3,6))],R.choice((90,130,165)),.7)
